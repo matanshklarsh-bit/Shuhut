@@ -53,9 +53,15 @@ header h1 small{display:block;font-size:12px;font-weight:500;color:var(--mute)}
 .side button.half{color:var(--blue)}
 .badge{position:absolute;top:-6px;left:-6px;background:var(--ink);color:#fff;font-size:12px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:grid;place-items:center;padding:0 5px}
 .badge[hidden]{display:none}
-#layers{position:absolute;right:66px;top:12px;max-height:calc(100% - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:6px 4px;z-index:4;display:none;width:230px}
+#layers{position:absolute;right:66px;top:12px;max-height:calc(100% - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:6px 4px;z-index:4;display:none;width:260px}
 #layers.open{display:block}
 #layers label{display:flex;gap:10px;align-items:center;padding:9px 10px;font-size:15px;cursor:pointer}
+#layers .lg{display:flex;align-items:center}#layers .lg label{flex:1}
+#layers .ex{border:0;background:none;font-size:15px;color:var(--mute);min-width:40px;min-height:40px;cursor:pointer;transition:transform .15s}#layers .ex.open{transform:rotate(180deg)}
+#layers .ich{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px 10px}
+#layers .ich button{display:flex;align-items:center;gap:5px;font:500 13px Heebo;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 10px;min-height:32px;cursor:pointer}
+#layers .ich button.off{opacity:.4;text-decoration:line-through}#layers .ich button i{width:10px;height:10px;border-radius:50%;flex:none}
+#layers .ich .all{background:none;border-style:dashed;color:var(--mute)}
 #layers input{width:20px;height:20px;accent-color:var(--blue)}
 .dot{width:12px;height:12px;border-radius:50%;flex:none}
 #card{position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 10px);background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:12px 14px;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;max-width:560px;margin:0 auto}
@@ -227,7 +233,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
       <label><input type="checkbox" data-k="snap" id="snapCb" checked><span class="dot" style="border:2px dashed var(--ink)"></span>הצמדה לשוחות</label>
       <label><input type="checkbox" data-k="mh" checked><span class="dot" style="border:3px solid var(--red)"></span>שוחות מדודות</label>
       <label><input type="checkbox" data-k="mhtxt" checked><span class="dot" style="border:3px solid var(--org)"></span>שוחות מכיתוב בלבד</label>
-      <label><input type="checkbox" data-k="rec" checked><span class="dot" style="background:#A16207"></span>שוחות שתיעדתי</label>
+      <div class="lg"><label><input type="checkbox" data-k="pts" checked><span class="dot" style="background:#A16207"></span>נקודות שתיעדתי</label><button class="ex" data-g="pts" aria-label="תשתיות">▾</button></div><div class="ich" data-g="pts" hidden></div>
+      <div class="lg"><label><input type="checkbox" data-k="lns" checked><span class="dot" style="background:linear-gradient(#A16207,#A16207) center/100% 4px no-repeat"></span>קווים</label><button class="ex" data-g="lns" aria-label="תשתיות">▾</button></div><div class="ich" data-g="lns" hidden></div>
+      <div class="lg"><label><input type="checkbox" data-k="flw" checked><span class="dot" style="border:0;font-size:13px;line-height:14px;color:#A16207;text-align:center">➜</span>כיווני זרימה</label><button class="ex" data-g="flw" aria-label="תשתיות">▾</button></div><div class="ich" data-g="flw" hidden></div>
       <label><input type="checkbox" data-k="sp" checked><span class="dot" style="background:#7c8a99"></span>תמרורים ועמודי תאורה</label>
       <label><input type="checkbox" data-k="h"><span class="dot" style="background:#b4b0a6"></span>נקודות גובה</label>
       <div id="bgBox" hidden><label><input type="checkbox" data-k="bg" checked><span class="dot" style="background:linear-gradient(135deg,#6f8a5e,#c8b07e)"></span>תצלום רקע</label>
@@ -469,7 +477,17 @@ $('#plist').addEventListener('click',e=>{const rn=e.target.closest('[data-ren]')
 
 /* ---------- map ---------- */
 let P=null,PT=[],A=null,recs=new Map(),recByPt=new Map(),map,mapReady,B;
-const vis={mh:1,mhtxt:1,rec:1,sp:1,h:0,lbl:1,bg:1,snap:LS.get('nosnap')?0:1};
+const vis={mh:1,mhtxt:1,pts:1,lns:1,flw:1,sp:1,h:0,lbl:1,bg:1,snap:LS.get('nosnap')?0:1};
+// documented objects are shown per layer (points / lines / flows) and, inside each layer, per infrastructure; saved per project
+let hid={pts:[],lns:[],flw:[]};const GRP={mh:'pts',el:'pts',line:'lns',flow:'flw'},GNAME={pts:'נקודות',lns:'קווים',flw:'כיווני זרימה'};
+const shown=r=>{const g=GRP[typ(r)];return !!vis[g]&&!hid[g].includes(r.infra||'none')};
+function loadVis(){let o=null;try{o=JSON.parse(LS.get('vis:'+P.id)||'null')}catch(e){}hid={pts:[],lns:[],flw:[],...(o&&o.hid||{})};for(const g of['pts','lns','flw']){vis[g]=o&&o.off&&o.off.includes(g)?0:1;const cb=$(`#layers input[data-k="${g}"]`);if(cb)cb.checked=!!vis[g]}}
+function saveVis(){LS.set('vis:'+P.id,JSON.stringify({hid,off:['pts','lns','flw'].filter(g=>!vis[g])}))}
+function hiddenSummary(){const out=[];for(const g of['pts','lns','flw']){const R=[...recs.values()].filter(r=>GRP[typ(r)]===g);if(!R.length)continue;if(!vis[g]){out.push(GNAME[g]+': כל השכבה');continue}
+  const ks=[...new Set(R.map(r=>r.infra||'none'))].filter(k=>hid[g].includes(k));if(ks.length)out.push(GNAME[g]+': '+ks.map(k=>k==='none'?'ללא תשתית':IC[k][1]).join(', '))}return out}
+function layerChips(){for(const box of document.querySelectorAll('#layers .ich')){const g=box.dataset.g,ks=[...new Set([...recs.values()].filter(r=>GRP[typ(r)]===g).map(r=>r.infra||'none'))];
+  const order=INFRA.map(i=>i[0]).concat('none'),html=ks.length?ks.sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(k=>`<button data-k="${k}" class="${hid[g].includes(k)?'off':''}"><i style="background:${k==='none'?'#8D8D8D':IC[k][2]}"></i>${k==='none'?'ללא תשתית':IC[k][1]}</button>`).join('')+(ks.length>1?`<button class="all" data-all="${hid[g].length?1:0}">${hid[g].length?'הכול':'כלום'}</button>`:''):'<span style="font-size:13px;color:var(--mute)">אין עדיין</span>';
+  if(box.innerHTML!==html)box.innerHTML=html}}
 const SNAP_PX=12,SNAP_M=1; // crosshair locks onto a manhole only when it is right on it
 const fc=f=>({type:'FeatureCollection',features:f});
 const fmt=([x,y])=>`Y ${y.toFixed(2)}   X ${x.toFixed(2)}`;
@@ -514,7 +532,7 @@ async function openProject(id){activeLine=null;flowFrom=null;moving=null;const p
   if(!map.getLayer('osm'))map.addLayer({id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':.85}},'ln');map.setLayoutProperty('osm','visibility',street?'visible':'none');$('#osmAttr').hidden=!street;
   let lo=[180,90,-180,-90];const ext=c=>{lo=[Math.min(lo[0],c[0]),Math.min(lo[1],c[1]),Math.max(lo[2],c[0]),Math.max(lo[3],c[1])]};PT.forEach(x=>ext(x.ll));
   if(!PT.length)p.lines.forEach(l=>l.c.forEach(ext));if(!PT.length&&!p.lines.length)bgs.forEach(b=>b.tiles.forEach(tl=>tl.corners.forEach(ext)));if(lo[0]>lo[2])p.ref.forEach(r=>ext(r.ll));
-  await loadRecs();
+  loadVis();await loadRecs();
   if(street&&recs.size){lo=[180,90,-180,-90];const w=o=>{if(o&&typeof o==='object'){if(Array.isArray(o.ll))ext(o.ll);Object.values(o).forEach(w)}};recs.forEach(w)}   // a project without background is framed by what was documented
   farMg=p.blank&&!bgs.length?.3:.02;B=[[lo[0],lo[1]],[lo[2],lo[3]]];map.setMaxBounds([[lo[0]-farMg,lo[1]-farMg],[lo[2]+farMg,lo[3]+farMg]]);fit(false);update()}
 let farMg=.02;
@@ -553,7 +571,8 @@ function makeIcon(id){const[s,c]=id.split('|'),S=40,cv=document.createElement('c
 async function loadRecs(){recs=new Map((await byIdx('records','pid',P.id)).map(r=>[r.id,r]));
   let s=Math.max(0,...[...recs.values()].map(r=>r.seq||0));for(const r of [...recs.values()].sort((a,b)=>a.created-b.created)){let ch=false;if(/^ת\.ב\.\s*$/.test(r.name)){r.name='ת.ב. ללא מספר';ch=true}if(!r.seq){r.seq=++s;ch=true}if(ch)await put('records',r)}const a=recs.get(LS.get('activeLine'));const ol=openLines();setActive(a&&a.open?a:ol[ol.length-1]);drawRecs()}
 function drawRecs(){recByPt=new Map();for(const r of recs.values())if(r.pt!=null&&(typ(r)==='mh'||typ(r)==='el'))recByPt.set(r.pt,r);
-  if(map&&map.getSource('rec')){const R=[...recs.values()],F=(g,p)=>({type:'Feature',properties:p,geometry:g});
+  layerChips();
+  if(map&&map.getSource('rec')){const R=[...recs.values()].filter(shown),F=(g,p)=>({type:'Feature',properties:p,geometry:g});
     map.getSource('rec').setData(fc(R.filter(r=>typ(r)==='mh').map(r=>F({type:'Point',coordinates:r.ll},{c:colOf(r),s2:STRIPE[r.infra]||'#fff'}))));
     map.getSource('el').setData(fc(R.filter(r=>typ(r)==='el').map(r=>F({type:'Point',coordinates:r.ll},{c:colOf(r),s:SHAPE[r.el]||'dot'}))));
     map.getSource('lns').setData(fc(R.filter(r=>typ(r)==='line'&&r.pts.length>1).map(r=>F({type:'LineString',coordinates:r.pts.map(p=>p.ll)},{c:colOf(r),el:r.el,s2:STRIPE[r.infra]||''}))));
@@ -568,25 +587,25 @@ function labels(){if(!map||!P)return;const r=cv.getBoundingClientRect(),dpr=devi
   cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,r.width,r.height);const z=map.getZoom();cx.lineJoin='round';cx.textBaseline='middle';cx.direction='rtl';cx.textAlign='center';const boxes=[];
   const put=(ll,text,size,w,col,dy)=>{if(!text)return;const s=map.project(ll);if(s.x<-60||s.y<-20||s.x>r.width+60||s.y>r.height+20)return;cx.font=`${w} ${size}px Heebo,sans-serif`;const tw=cx.measureText(text).width,b=[s.x-tw/2-2,s.y+dy-size/2-1,tw+4,size+2];
     if(boxes.some(o=>b[0]<o[0]+o[2]&&o[0]<b[0]+b[2]&&b[1]<o[1]+o[3]&&o[1]<b[1]+b[3]))return;boxes.push(b);cx.strokeStyle='#f6f5f1';cx.lineWidth=3.5;cx.strokeText(text,s.x,s.y+dy);cx.fillStyle=col;cx.fillText(text,s.x,s.y+dy)};
-  if(vis.rec&&z>=19)for(const rc of recs.values()){const t=typ(rc),col=colOf(rc);if(t==='el')put(rc.ll,rc.el,12,700,col,-17);
+  if(z>=19)for(const rc of recs.values()){if(!shown(rc))continue;const t=typ(rc),col=colOf(rc);if(t==='el')put(rc.ll,rc.el,12,700,col,-17);
     if(t==='line'&&z>=19.5)rc.pts.forEach(p=>{if(p.d!=null)put(p.ll,Number(p.d).toFixed(2),12,800,col,15)})}
-  if(vis.rec&&z>=17)for(const rc of recs.values())if(typ(rc)==='mh'&&rc.pt==null)put(rc.ll,rc.name,13,800,colOf(rc),-18);
-  if(vis.rec&&z>=19)for(const rc of recs.values())if(typ(rc)==='mh'&&rc.d!=null)put(rc.ll,'עומק '+Number(rc.d).toFixed(2),12,800,colOf(rc),17);
+  if(z>=17)for(const rc of recs.values())if(shown(rc)&&typ(rc)==='mh'&&rc.pt==null)put(rc.ll,rc.name,13,800,colOf(rc),-18);
+  if(z>=19)for(const rc of recs.values())if(shown(rc)&&typ(rc)==='mh'&&rc.d!=null)put(rc.ll,'עומק '+Number(rc.d).toFixed(2),12,800,colOf(rc),17);
   for(const p of PT){if(p.k==='mh'&&vis.mh&&z>=17){const rc=recByPt.get(p.id);put(p.ll,p.name,z>20?15:13,800,rc&&rc.infra?IC[rc.infra][2]:'#d1261b',-18)}}
   for(const p of PT){if(p.k==='mhtxt'&&vis.mhtxt&&z>=17)put(p.ll,p.name,z>20?14:12,700,'#ec7a00',-17)}
   if(vis.lbl&&z>=18.5)for(const p of PT){if(p.k==='lbl')put(p.ll,p.name,12,500,'#6b7177',0)}
   if(vis.h&&z>=20.5)for(const p of PT){if(p.k==='h')put(p.ll,p.h,11,400,'#6b7177',-9)}}
 // crosshair targets depend on the mode
 let cur=null,cand=[],moving=null;   // moving: {r, i (line vertex) or null, ll0, name} while relocating a documented object
-function targets(){const t=[],R=[...recs.values()];
+function targets(){const t=[],R=[...recs.values()].filter(shown);
   const mhPts=()=>{for(const p of PT)if((p.k==='mh'&&vis.mh)||(p.k==='mhtxt'&&vis.mhtxt))t.push({t:'pt',p,ll:p.ll})};
   const spPts=onlyDone=>{if(vis.sp)for(const p of PT)if((p.k==='sign'||p.k==='pole')&&(!onlyDone||recByPt.has(p.id)))t.push({t:'pt',p,ll:p.ll})};
-  const recsOf=ty=>{if(vis.rec)for(const r of R)if(typ(r)===ty&&r.pt==null)t.push({t:'rec',r,ll:r.ll})};
+  const recsOf=ty=>{for(const r of R)if(typ(r)===ty&&r.pt==null)t.push({t:'rec',r,ll:r.ll})};
   // in line mode only vertices of the same infrastructure (a branch), so parallel lines don't grab each other
-  const lvs=()=>{if(vis.rec)for(const r of R)if(typ(r)==='line'&&(mode!=='line'||!activeLine||r.infra===activeLine.infra))r.pts.forEach((q,i)=>{if(!(r===activeLine&&i===r.pts.length-1))t.push({t:'lv',r,i,ll:q.ll})})};
+  const lvs=()=>{for(const r of R)if(typ(r)==='line'&&(mode!=='line'||!activeLine||r.infra===activeLine.infra))r.pts.forEach((q,i)=>{if(!(r===activeLine&&i===r.pts.length-1))t.push({t:'lv',r,i,ll:q.ll})})};
   if(mode==='mh'){mhPts();recsOf('mh');recsOf('el');spPts(true);lvs()}else if(mode==='el'){mhPts();recsOf('mh');spPts();recsOf('el')}
   else if(mode==='line'){mhPts();recsOf('mh');recsOf('el');spPts();lvs()}
-  else{mhPts();recsOf('mh');if(vis.rec){for(const r of R)if(typ(r)==='el'&&r.el==='קולטן')t.push({t:'rec',r,ll:r.ll});for(const r of R)if(typ(r)==='line'&&(r.infra==='sewer'||r.infra==='drain'))r.pts.forEach((q,i)=>t.push({t:'lv',r,i,ll:q.ll}))}}return t}
+  else{mhPts();recsOf('mh');{for(const r of R)if(typ(r)==='el'&&r.el==='קולטן')t.push({t:'rec',r,ll:r.ll});for(const r of R)if(typ(r)==='line'&&(r.infra==='sewer'||r.infra==='drain'))r.pts.forEach((q,i)=>t.push({t:'lv',r,i,ll:q.ll}))}}return t}
 const tName=o=>o.t==='rec'?o.r.name:o.t==='lv'?`${o.r.name} · נק׳ ${o.i+1}`:o.p.k==='mh'?(o.p.name?'ת.ב. '+o.p.name:'ת.ב. ללא מספר'):o.p.k==='pole'?('עמוד '+(o.p.name||'')).trim():o.p.k==='sign'?('תמרור '+(o.p.name||'')).trim():o.p.name;
 const tXY=o=>o.t==='rec'?o.r.xy:o.t==='lv'?o.r.pts[o.i].xy:[o.p.x,o.p.y];
 const isMh=o=>!!o&&((o.t==='pt'&&(o.p.k==='mh'||o.p.k==='mhtxt'))||(o.t==='rec'&&(typ(o.r)==='mh'||(typ(o.r)==='el'&&o.r.el==='קולטן')))||(o.t==='lv'&&(o.r.infra==='sewer'||o.r.infra==='drain')));
@@ -702,7 +721,12 @@ $('#sf').addEventListener('submit',e=>{e.preventDefault();const q=$('#q').value.
   const ll=p?p.ll:r?r.ll:null;if(!ll)return toast('לא נמצאה נקודה '+q);follow=false;gpsBtn();map.flyTo({center:ll,zoom:21.5})});
 $('#bFit').onclick=()=>{follow=false;gpsBtn();fit()};
 $('#bLay').onclick=()=>{$('#layers').classList.toggle('open');$('#bLay').classList.toggle('on')};
-$('#layers').addEventListener('change',e=>{const k=e.target.dataset.k;vis[k]=e.target.checked?1:0;if(k==='snap'){LS.set('nosnap',vis.snap?'':'1');cur=null;update();return}if(k==='bg'){bgIds.forEach(id=>map.setLayoutProperty(id,'visibility',vis.bg?'visible':'none'));return}if(k!=='lbl')(k==='rec'?['rec','el','lns','lnsStripe','lnsAir','strip','lnv','lnp','flow','flowArr']:[k]).forEach(id=>map.setLayoutProperty(id,'visibility',vis[k]?'visible':'none'));update()});
+$('#layers').addEventListener('change',e=>{const k=e.target.dataset.k;vis[k]=e.target.checked?1:0;if(k==='snap'){LS.set('nosnap',vis.snap?'':'1');cur=null;update();return}if(k==='bg'){bgIds.forEach(id=>map.setLayoutProperty(id,'visibility',vis.bg?'visible':'none'));return}if(GNAME[k]){saveVis();cur=null;drawRecs();update();return}if(k!=='lbl')map.setLayoutProperty(k,'visibility',vis[k]?'visible':'none');update()});
+$('#layers').addEventListener('click',e=>{const ex=e.target.closest('.ex');if(ex){const b=$(`#layers .ich[data-g="${ex.dataset.g}"]`);b.hidden=!b.hidden;ex.classList.toggle('open',!b.hidden);layerChips();return}
+  const c=e.target.closest('.ich button');if(!c||!P)return;const g=c.closest('.ich').dataset.g;
+  if(c.dataset.all!=null)hid[g]=c.dataset.all==='1'?[]:[...new Set([...recs.values()].filter(r=>GRP[typ(r)]===g).map(r=>r.infra||'none'))];
+  else{const k=c.dataset.k;hid[g]=hid[g].includes(k)?hid[g].filter(x=>x!==k):[...hid[g],k]}
+  saveVis();cur=null;drawRecs();update()});
 $('#back').onclick=home;
 
 /* ---------- GPS ---------- */
@@ -909,7 +933,7 @@ function drawSym(g,s,x,y,r,c){g.save();g.lineJoin='round';g.fillStyle=c;g.stroke
   else{g.beginPath();g.arc(x,y,r*.8,0,7);solid()}g.restore()}
 function exportBox(scope){let xs=[],ys=[];const add=([x,y])=>{xs.push(x);ys.push(y)};
   if(scope==='view'){const b=map.getBounds();[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]].map(itmLL).forEach(add)}
-  else{for(const r of recs.values()){const t=typ(r);if(t==='line')r.pts.forEach(p=>add(p.xy));else if(t==='flow'){add(r.a.xy);add(r.b.xy)}else add(r.xy)}
+  else{for(const r of recs.values()){if(!shown(r))continue;const t=typ(r);if(t==='line')r.pts.forEach(p=>add(p.xy));else if(t==='flow'){add(r.a.xy);add(r.b.xy)}else add(r.xy)}
     if(!xs.length)PT.forEach(p=>add([p.x,p.y]));if(!xs.length)P.ref.forEach(r=>add([r.x,r.y]))}
   const m=scope==='view'?0:12;let x0=Math.min(...xs)-m,x1=Math.max(...xs)+m,y0=Math.min(...ys)-m,y1=Math.max(...ys)+m;
   if(x1-x0<40){const c=(x0+x1)/2;x0=c-20;x1=c+20}if(y1-y0<40){const c=(y0+y1)/2;y0=c-20;y1=c+20}return{x0,x1,y0,y1}}
@@ -928,7 +952,7 @@ async function sketchCanvas(o){const page=o.size==='A3'?[420,297]:[297,210],k=(o
   for(const p of PT){const[u,v]=XY([p.x,p.y]);if(p.k==='sign'||p.k==='pole'){g.fillStyle='#8a96a3';g.beginPath();g.arc(u,v,mm(.45),0,7);g.fill()}
     if((p.k==='mh'||p.k==='mhtxt')&&!recByPt.has(p.id)){g.strokeStyle=p.k==='mh'?'#d1261b':'#ec7a00';g.fillStyle='#fff';g.lineWidth=mm(.3);g.beginPath();g.arc(u,v,mm(.9),0,7);g.fill();g.stroke()}}
   // documented items
-  const R=[...recs.values()];
+  const R=[...recs.values()].filter(shown);
   for(const r of R.filter(r=>typ(r)==='line'&&r.pts.length>1)){const c=r.pts.map(p=>XY(p.xy)),col=colOf(r);g.beginPath();c.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));
     if(r.el==='רצועה'){g.save();g.globalAlpha=.25;g.strokeStyle=col;g.lineWidth=mm(2.2);g.stroke();g.restore()}g.strokeStyle=col;g.lineWidth=mm(.55);if(r.el===AIR)g.setLineDash([mm(2.2),mm(1.4)]);g.stroke();g.setLineDash([]);if(STRIPE[r.infra]){g.strokeStyle=STRIPE[r.infra];g.lineWidth=mm(.35);g.setLineDash([mm(.8),mm(1.1)]);g.stroke();g.setLineDash([])}}
   for(const r of R.filter(r=>typ(r)==='line'))for(const p of r.pts){const[u,v]=XY(p.xy),single=r.pts.length===1;g.fillStyle=single?colOf(r):'#fff';g.strokeStyle=single?'#fff':colOf(r);g.lineWidth=mm(.25);g.beginPath();g.arc(u,v,mm(single?.9:.5),0,7);g.fill();g.stroke()}
@@ -976,7 +1000,7 @@ async function sketchCanvas(o){const page=o.size==='A3'?[420,297]:[297,210],k=(o
   if(R.some(r=>typ(r)==='flow'))sym('','כיוון זרימה',(u,v)=>{g.fillStyle='#777';g.beginPath();g.moveTo(u-mm(3),v);g.lineTo(u,v-mm(1.2));g.lineTo(u,v+mm(1.2));g.closePath();g.fill()});
   const c={mh:0,el:0,line:0,flow:0};R.forEach(r=>c[typ(r)]++);ly=mm(M+dh-14);txt('תועדו: '+[c.mh&&`${c.mh} שוחות`,c.el&&`${c.el} אלמנטים`,c.line&&`${c.line} קווים`,c.flow&&`${c.flow} כיווני זרימה`].filter(Boolean).join(' · '),2.3,500,'#555');if(!lg){ly+=mm(5);txt('הופק באפליקציית שוחות',2.1,500,'#888')}
   return{cv,page,scale}}
-function tablePages(page,k){const R=[...recs.values()].sort((a,b)=>(a.seq||0)-(b.seq||0)),mm=v=>v*k,W=Math.round(page[0]*k),H=Math.round(page[1]*k),rowH=7,top=24,per=Math.floor((page[1]-top-12)/rowH),out=[];
+function tablePages(page,k){const R=[...recs.values()].filter(shown).sort((a,b)=>(a.seq||0)-(b.seq||0)),mm=v=>v*k,W=Math.round(page[0]*k),H=Math.round(page[1]*k),rowH=7,top=24,per=Math.floor((page[1]-top-12)/rowH),out=[];
   const cols=[['#',10],['שם',70],['סוג',24],['תשתית',30],['Y',28],['X',28],['פרטים',0]];const fixed=cols.reduce((s,c)=>s+c[1],0);cols[6][1]=page[0]-20-fixed;
   for(let i=0;i<R.length||i===0;i+=per){const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);g.direction='rtl';g.textBaseline='middle';
     g.textAlign='right';g.fillStyle='#16191c';g.font=`800 ${mm(5)}px Heebo,Arial,sans-serif`;g.fillText(`${P.name} – טבלת נתונים`,mm(page[0]-10),mm(12));
@@ -999,14 +1023,16 @@ async function makePdf(){const o={size:$('#exS .on[data-sz]')?.dataset.sz||'A4',
 $('#bPdf').onclick=async()=>{$('#exBgRow').hidden=!(await byIdx('bgs','pid',P.id)).length;$('#exMsg').textContent='';$('#exOut').hidden=true;sheet('exS',true)};
 $('#exS').addEventListener('click',e=>{const b=e.target.closest('[data-sz],[data-sc],[data-th],[data-fm]');if(!b)return;const a=b.dataset.sz?'[data-sz]':b.dataset.sc?'[data-sc]':b.dataset.th?'[data-th]':'[data-fm]';
   if(b.dataset.fm){const dx=b.dataset.fm==='dxf';$('#exPdfOpts').hidden=dx;$('#exDxfOpts').hidden=!dx;$('#exGo').textContent=dx?'צור DXF':'צור PDF';$('#exOut').hidden=true;$('#exMsg').textContent=''}$('#exS').querySelectorAll(a).forEach(x=>x.classList.toggle('on',x===b))});
-$('#exGo').onclick=()=>($('#exS [data-fm].on').dataset.fm==='dxf'?makeDxf:makePdf)();
+$('#exGo').onclick=()=>{const h=hiddenSummary();   // hidden infrastructures are left out of the export: say so first
+  if(h.length&&!confirm('שים לב – יש תשתיות כבויות והן לא ייכללו ביצוא:\n\n'+h.join('\n')+'\n\nלהמשיך?'))return;
+  ($('#exS [data-fm].on').dataset.fm==='dxf'?makeDxf:makePdf)()};
 $('#exShare').onclick=async()=>{if(!pdfFile)return;const fs=[pdfFile,...pdfExtra];try{if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs,title:pdfFile.name});else $('#exOpen').click()}catch(e){if(e.name!=='AbortError')$('#exOpen').click()}};
 /* ---------- DXF export (AutoCAD 2007 DXF, UTF-8, ITM coordinates – overlays directly on the surveyor's DWG) ---------- */
 const DXFLIB='https://cdn.jsdelivr.net/npm/@tarikjabiri/dxf@2.9.0/lib/index.mjs';
 const ACI={sewer:32,drain:140,water:5,bezeq:3,hot:30,cellcom:200,partner:130,unlimited:230,light:40,elec:1,hv:14,gas:2,comm:8,traffic:6,citycomm:90,irrig:94,ground:82,other:9};
 async function buildDxf(th,bgFiles){const X=await import(DXFLIB),{DxfWriter,point3d,Units,TextHorizontalAlignment:HA,TextVerticalAlignment:VA,HatchBoundaryPaths,HatchPolylineBoundary}=X;
   const d=new DxfWriter();d.setUnits(Units.Meters);d.setVariable('$DWGCODEPAGE',{3:'ANSI_1255'});d.document.styleStandard.fontFileName='arial.ttf';d.addLType('DASHED','__ __ __',[2,-1.2]);
-  const R=[...recs.values()],made=new Set(),L=(name,color,lt)=>{if(!made.has(name)){d.addLayer(name,color,lt||'Continuous');made.add(name)}return name};
+  const R=[...recs.values()].filter(shown),made=new Set(),L=(name,color,lt)=>{if(!made.has(name)){d.addLayer(name,color,lt||'Continuous');made.add(name)}return name};
   const lay=(k,suf='')=>L('SH_'+(k||'unknown').toUpperCase()+suf,k?ACI[k]:7);
   const TC=hex=>String(parseInt(hex.slice(1),16)),col=k=>({trueColor:TC(IC[k]?.[2]||'#8D8D8D')});
   const P3=([x,y])=>point3d(x,y,0),s=th*.8,W=th*.35;   // W = drawn width of lines and outlines (metres)
