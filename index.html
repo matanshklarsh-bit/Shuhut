@@ -230,6 +230,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
       <button id="bList" aria-label="שוחות שתועדו"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg><span class="badge" id="cnt" hidden>0</span></button>
     </div>
     <div id="layers">
+      <div style="padding:6px 12px 2px;font-size:12px;font-weight:700;color:var(--mute)">הוספת רקע לפרויקט</div>
+      <div style="padding:8px 12px;display:flex;gap:8px"><label class="pri" for="bgIn" style="flex:1;justify-content:center;text-align:center;padding:10px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600">תצ״א מקובץ</label><button id="bgLink" style="flex:1;padding:10px;border-radius:12px;background:#0061FE;color:#fff;border:0;font:inherit;font-weight:600">תצ״א מדרופבוקס</button></div>
+      <div style="padding:0 12px 8px"><label for="dwgAdd" style="display:flex;justify-content:center;text-align:center;padding:10px;border-radius:12px;background:#55595e;color:#fff;font-weight:600">מפת DWG</label></div>
+      <div style="height:1px;background:var(--line);margin:0 12px 4px"></div>
       <label><input type="checkbox" data-k="snap" id="snapCb" checked><span class="dot" style="border:2px dashed var(--ink)"></span>הצמדה לשוחות</label>
       <label><input type="checkbox" data-k="mh" checked><span class="dot" style="border:3px solid var(--red)"></span>שוחות מדודות</label>
       <label><input type="checkbox" data-k="mhtxt" checked><span class="dot" style="border:3px solid var(--org)"></span>שוחות מכיתוב בלבד</label>
@@ -242,8 +246,6 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
         <div style="padding:0 12px 6px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)">שקיפות<input type="range" id="bgOp" min="0.2" max="1" step="0.1" style="flex:1;accent-color:var(--blue)"></div><div id="bgList"></div></div>
       <div id="dwgBox" hidden><label><input type="checkbox" data-k="dwg" checked><span class="dot" style="border:2px solid #55595e;border-radius:3px"></span>מפת רקע (DWG)</label><div id="dwgList"></div></div>
       <label><input type="checkbox" data-k="lbl" checked><span class="dot" style="border:2px solid var(--mute)"></span>כיתובים</label>
-      <div style="padding:8px 12px;display:flex;gap:8px"><label class="pri" for="bgIn" style="flex:1;text-align:center;padding:10px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600">תצ״א מקובץ</label><button id="bgLink" style="flex:1;padding:10px;border-radius:12px;background:#0061FE;color:#fff;border:0;font:inherit;font-weight:600">תצ״א מדרופבוקס</button></div>
-      <div style="padding:0 12px 8px"><label for="dwgAdd" style="display:block;text-align:center;padding:10px;border-radius:12px;background:#55595e;color:#fff;font-weight:600">הוסף מפת DWG לפרויקט</label></div>
       <input type="file" id="dwgAdd" accept=".dwg" hidden>
       <input type="file" id="bgIn" multiple accept=".png,.jpg,.jpeg,.tif,.tiff,.pgw,.jgw,.tfw,.wld,image/*,application/octet-stream" hidden>
     </div>
@@ -743,7 +745,8 @@ $('#sf').addEventListener('submit',e=>{e.preventDefault();const q=$('#q').value.
   const p=PT.find(p=>p.name===q&&p.k==='mh')||PT.find(p=>p.name===q)||PT.find(p=>p.name.includes(q));const r=[...recs.values()].find(r=>r.name.includes(q));
   const ll=p?p.ll:r?r.ll:null;if(!ll)return toast('לא נמצאה נקודה '+q);follow=false;gpsBtn();map.flyTo({center:ll,zoom:21.5})});
 $('#bFit').onclick=()=>{follow=false;gpsBtn();fit()};
-$('#bLay').onclick=()=>{$('#layers').classList.toggle('open');$('#bLay').classList.toggle('on')};
+$('#bLay').onclick=()=>{const L=$('#layers');L.classList.toggle('open');$('#bLay').classList.toggle('on');   // keep the panel above the bottom card so nothing hides behind it
+  if(L.classList.contains('open')){const t=L.getBoundingClientRect().top,c=$('#card').getBoundingClientRect().top;L.style.maxHeight=Math.max(200,c-t-10)+'px';L.scrollTop=0}};
 $('#layers').addEventListener('change',e=>{const k=e.target.dataset.k;vis[k]=e.target.checked?1:0;if(k==='snap'){LS.set('nosnap',vis.snap?'':'1');cur=null;update();return}if(k==='bg'||k==='dwg'){saveVis();applyBgVis();return}if(GNAME[k]){saveVis();cur=null;drawRecs();update();return}if(k!=='lbl')map.setLayoutProperty(k,'visibility',vis[k]?'visible':'none');update()});
 $('#layers').addEventListener('click',e=>{const ex=e.target.closest('.ex');if(ex){const b=$(`#layers .ich[data-g="${ex.dataset.g}"]`);b.hidden=!b.hidden;ex.classList.toggle('open',!b.hidden);layerChips();return}
   const c=e.target.closest('.ich button');if(!c||!P)return;const g=c.closest('.ich').dataset.g;
