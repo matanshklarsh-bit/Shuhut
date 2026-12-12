@@ -231,8 +231,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
     </div>
     <div id="layers">
       <div style="padding:6px 12px 2px;font-size:12px;font-weight:700;color:var(--mute)">הוספת רקע לפרויקט</div>
-      <div style="padding:8px 12px;display:flex;gap:8px"><label class="pri" for="bgIn" style="flex:1;justify-content:center;text-align:center;padding:10px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600">תצ״א מקובץ</label><button id="bgLink" style="flex:1;padding:10px;border-radius:12px;background:#0061FE;color:#fff;border:0;font:inherit;font-weight:600">תצ״א מדרופבוקס</button></div>
-      <div style="padding:0 12px 8px"><label for="dwgAdd" style="display:flex;justify-content:center;text-align:center;padding:10px;border-radius:12px;background:#55595e;color:#fff;font-weight:600">מפת DWG</label></div>
+      <div style="padding:8px 12px;display:flex;gap:8px"><label class="pri" for="bgIn" style="flex:1;justify-content:center;text-align:center;padding:10px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600">תצ״א מקובץ</label><button id="bgLink" style="flex:1;padding:10px;border-radius:12px;background:#0061FE;color:#fff;border:0;font:inherit;font-weight:600">קישור מדרופבוקס</button></div>
+      <div style="padding:0 12px 8px"><label for="dwgAdd" style="display:flex;justify-content:center;text-align:center;padding:10px;border-radius:12px;background:#55595e;color:#fff;font-weight:600">מפת DWG מקובץ</label></div>
       <div style="height:1px;background:var(--line);margin:0 12px 4px"></div>
       <label><input type="checkbox" data-k="snap" id="snapCb" checked><span class="dot" style="border:2px dashed var(--ink)"></span>הצמדה לשוחות</label>
       <label><input type="checkbox" data-k="mh" checked><span class="dot" style="border:3px solid var(--red)"></span>שוחות מדודות</label>
@@ -429,7 +429,7 @@ async function addImage(img,world){const bg=await makeBackground(img,world);st('
   await put('bgs',{id:uid(),pid,name:bg.name,res:bg.res,created:Date.now(),tiles:bg.tiles});toast(`נטען רקע: ${bg.name} · ${bg.res.toFixed(2)} מ׳ לפיקסל`);await home();openProject(pid)}
 // a list of {name, blob}; pairs images with their world files by name
 async function handleFiles(list){try{
-  for(const f of list.filter(f=>/\.dwg$/i.test(f.name)))return await importDwgBuffer(await f.blob.arrayBuffer(),f.name);
+  for(const f of list.filter(f=>/\.dwg$/i.test(f.name))){const t=bgTarget;bgTarget=null;return t&&P&&P.id===t?await addDwgToProject(f.name,await f.blob.arrayBuffer()):await importDwgBuffer(await f.blob.arrayBuffer(),f.name)}
   const imgs=list.filter(f=>IMG.test(f.name));if(!imgs.length)throw new Error(list.some(f=>WORLD.test(f.name))?'נבחר רק קובץ עיגון – צריך גם את התמונה':'לא נמצא קובץ DWG או תמונה');
   for(const img of imgs)await addImage(img,list.find(w=>WORLD.test(w.name)&&base(w.name)===base(img.name)))}
   catch(err){console.error(err);const m=String(err.message||err);st(/wasm|fetch|Failed to load|import/i.test(m)?'שגיאה: מנוע קריאת ה-DWG לא נטען. ודא שיש אינטרנט ונסה שוב. ('+m.slice(0,80)+')':'שגיאה: '+m)}}
@@ -437,15 +437,16 @@ $('#bgIn').addEventListener('change',async e=>{const fs=[...e.target.files].map(
   if(fs.some(f=>/\.dwg$/i.test(f.name)))return toast('כאן מוסיפים רק תצ״א – DWG נטען ממסך הפרויקטים');
   bgTarget=P.id;toast('מכין את התמונה…');st('');await handleFiles(fs);bgTarget=null;const m=$('#imp').textContent;if(/^שגיאה/.test(m))toast(m)});
 $('#bgLink').onclick=async()=>{if(!P)return;let t='';try{t=await navigator.clipboard.readText()}catch(e){}const m=t&&t.match(DBXURL);
-  if(!m)return toast('העתק קודם בדרופבוקס קישור לתיקייה של התצ״א (שתף ← העתק קישור)');$('#layers').classList.remove('open');$('#bLay').classList.remove('on');
+  if(!m)return toast('העתק קודם בדרופבוקס קישור לתצ״א, ל-DWG או לתיקייה שלהם (שתף ← העתק קישור)');$('#layers').classList.remove('open');$('#bLay').classList.remove('on');
   bgTarget=P.id;toast('מוריד מדרופבוקס…');st('');await fromLink(m[0]);const e=$('#imp').textContent;if(/^שגיאה|^זו תמונה/.test(e)){bgTarget=null;toast(e)}};
 // add a DWG to the open project, next to any DWG and aerials it already has (everything is in ITM, so it lines up)
-$('#dwgAdd').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!P)return;$('#layers').classList.remove('open');$('#bLay').classList.remove('on');toast('קורא את '+f.name+'…');
-  try{const q=await readDwg(await f.arrayBuffer(),f.name),p=await get('projects',P.id),ds=dwgs(p),i=ds.length,hadSurvey=p.lines.length||p.pts.length;
+$('#dwgAdd').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!P)return;$('#layers').classList.remove('open');$('#bLay').classList.remove('on');addDwgToProject(f.name,await f.arrayBuffer())});
+async function addDwgToProject(fname,buf){const f={name:fname};toast('קורא את '+f.name+'…');
+  try{const q=await readDwg(buf,f.name),p=await get('projects',P.id),ds=dwgs(p),i=ds.length,hadSurvey=p.lines.length||p.pts.length;
     p.dwgs=[...ds,{name:f.name.replace(/\.dwg$/i,'')}];p.lines=p.lines.concat(q.lines.map(l=>({...l,s:i})));p.pts=p.pts.concat(q.pts.map(x=>({...x,s:i})));   // new points go at the end: documented manholes keep their links
     if(!p.plan&&q.plan)p.plan=q.plan;if(!hadSurvey&&!p.file)p.file=f.name;p.blank=false;await put('projects',p);st('');
     toast(`נוספה מפה: ${q.pts.filter(x=>x.k==='mh').length} שוחות מדודות`);openProject(p.id)}
-  catch(err){console.error(err);st('');toast('שגיאה: '+(err.message||err))}});
+  catch(err){console.error(err);st('');toast('שגיאה: '+(err.message||err))}}
 $('#dwgIn').addEventListener('change',async e=>{const fs=[...e.target.files].map(f=>({name:f.name,blob:f}));e.target.value='';if(fs.length)handleFiles(fs)});
 // Dropbox shared links
 async function dbxLinkFile(url,path,retry=true){const t=await dbxToken();const r=await fetch('https://content.dropboxapi.com/2/sharing/get_shared_link_file',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':hdr(path?{url,path}:{url})}});
