@@ -391,8 +391,18 @@ const WORLD=/\.(pgw|jgw|tfw|wld|j2w|gfw|bpw)$/i,IMG=/\.(png|jpe?g|tiff?|webp|gif
 const base=n=>n.replace(/\.[^.]+$/,'').toLowerCase();
 async function needProj4(){if(!window.proj4)await loadScript(PROJ4);proj4.defs('EPSG:2039',ITMDEF)}
 const st=t=>{$('#imp').textContent=t||'';if(t&&$('#mapv').classList.contains('on'))toast(t,/^שגיאה|^זו |^לא /.test(t)?6000:2500)};   // inside a project the home-screen status line is hidden: show it as a toast
+// The stock converter also converts every block definition and embedded OLE object; a surveyor's DWG with many blocks
+// (22 MB, 1.1 GB of JS objects) kills the page on a phone. We only need model space, so load a patched copy that skips the rest.
+let dwgMod=null;
+async function dwgModule(){if(dwgMod)return dwgMod;
+  try{let src=await (await fetch(LIBDWG+'dist/libredwg-web.js')).text();const n0=src.length;
+    src=src.replace('    if (block.name) {\n      commonAttrs.name = block.name;\n    }\n','    if (block.name) {\n      commonAttrs.name = block.name;\n    }\n    if (!isModelSpace(commonAttrs.name)) return { ...commonAttrs, entities: [] };\n')
+      .replace('return this.convertOle2Frame(entity_tio, commonAttrs);','return void 0;').replaceAll('"../wasm/libredwg-web.js"',JSON.stringify(LIBDWG+'wasm/libredwg-web.js'));
+    if(!src.includes('isModelSpace(commonAttrs.name)) return'))throw new Error('patch');
+    const u=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));dwgMod=await import(u);return dwgMod}
+  catch(e){console.warn('DWG lite loader failed, using stock',e);return dwgMod=await import(LIBDWG+'dist/libredwg-web.js')}}
 async function readDwg(buf,name){st('טוען את מנוע ה-DWG… (בפעם הראשונה צריך אינטרנט)');
-  const mod=await import(LIBDWG+'dist/libredwg-web.js');await needProj4();const lib=await mod.LibreDwg.create(LIBDWG+'wasm');st('קורא את '+name+'…');
+  const mod=await dwgModule();await needProj4();const lib=await mod.LibreDwg.create(LIBDWG+'wasm');st('קורא את '+name+'…');
   const dwg=lib.dwg_read_data(buf,mod.Dwg_File_Type.DWG);if(!dwg)throw new Error('הקובץ לא נקרא');
   const d=lib.convert(dwg);lib.dwg_free(dwg);return convertDb(d,name)}
 async function importDwgBuffer(buf,name){const p=await readDwg(buf,name);await put('projects',p);st('');
