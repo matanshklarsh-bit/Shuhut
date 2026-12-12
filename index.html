@@ -170,7 +170,7 @@ header h1 small{display:block;font-size:12px;font-weight:500;color:var(--mute)}
 .dbx .arm{background:var(--red)!important;color:#fff!important}
 [hidden]{display:none!important}
 #exS .inf button{flex:1;justify-content:center}#exS .inf button.on{background:var(--ink);border-color:var(--ink);color:#fff}.exck{display:flex;align-items:center;gap:10px;padding:12px 2px 0;font-size:15px}.exck input{width:20px;height:20px;accent-color:var(--blue)}
-.bgr{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px}.bgr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bgr button{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:34px;padding:0 10px;font:600 13px Heebo;cursor:pointer}.bgr button.arm{background:var(--red);color:#fff}
+.bgr{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px}.bgr input{width:20px;height:20px;accent-color:var(--blue);flex:none}.bgr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bgr button{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:34px;padding:0 10px;font:600 13px Heebo;cursor:pointer}.bgr button.arm{background:var(--red);color:#fff}
 #linkIn{width:100%;font:16px Heebo,sans-serif;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);direction:ltr}
 .brw{background:#fff4d6;color:#6b4a00;border-bottom:1px solid #f0d58a;padding:8px 12px;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center;z-index:5}
 .brw span{flex:1}.brw button{border:0;background:none;font-size:20px;color:#6b4a00;width:36px;height:36px;cursor:pointer}
@@ -240,8 +240,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
       <label><input type="checkbox" data-k="h"><span class="dot" style="background:#b4b0a6"></span>נקודות גובה</label>
       <div id="bgBox" hidden><label><input type="checkbox" data-k="bg" checked><span class="dot" style="background:linear-gradient(135deg,#6f8a5e,#c8b07e)"></span>תצלום רקע</label>
         <div style="padding:0 12px 6px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)">שקיפות<input type="range" id="bgOp" min="0.2" max="1" step="0.1" style="flex:1;accent-color:var(--blue)"></div><div id="bgList"></div></div>
+      <div id="dwgBox" hidden><label><input type="checkbox" data-k="dwg" checked><span class="dot" style="border:2px solid #55595e;border-radius:3px"></span>מפת רקע (DWG)</label><div id="dwgList"></div></div>
       <label><input type="checkbox" data-k="lbl" checked><span class="dot" style="border:2px solid var(--mute)"></span>כיתובים</label>
       <div style="padding:8px 12px;display:flex;gap:8px"><label class="pri" for="bgIn" style="flex:1;text-align:center;padding:10px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600">תצ״א מקובץ</label><button id="bgLink" style="flex:1;padding:10px;border-radius:12px;background:#0061FE;color:#fff;border:0;font:inherit;font-weight:600">תצ״א מדרופבוקס</button></div>
+      <div style="padding:0 12px 8px"><label for="dwgAdd" style="display:block;text-align:center;padding:10px;border-radius:12px;background:#55595e;color:#fff;font-weight:600">הוסף מפת DWG לפרויקט</label></div>
+      <input type="file" id="dwgAdd" accept=".dwg" hidden>
       <input type="file" id="bgIn" multiple accept=".png,.jpg,.jpeg,.tif,.tiff,.pgw,.jgw,.tfw,.wld,image/*,application/octet-stream" hidden>
     </div>
     <div id="card">
@@ -386,10 +389,11 @@ const WORLD=/\.(pgw|jgw|tfw|wld|j2w|gfw|bpw)$/i,IMG=/\.(png|jpe?g|tiff?|webp|gif
 const base=n=>n.replace(/\.[^.]+$/,'').toLowerCase();
 async function needProj4(){if(!window.proj4)await loadScript(PROJ4);proj4.defs('EPSG:2039',ITMDEF)}
 const st=t=>{$('#imp').textContent=t||''};
-async function importDwgBuffer(buf,name){st('טוען את מנוע ה-DWG… (בפעם הראשונה צריך אינטרנט)');
+async function readDwg(buf,name){st('טוען את מנוע ה-DWG… (בפעם הראשונה צריך אינטרנט)');
   const mod=await import(LIBDWG+'dist/libredwg-web.js');await needProj4();const lib=await mod.LibreDwg.create(LIBDWG+'wasm');st('קורא את '+name+'…');
   const dwg=lib.dwg_read_data(buf,mod.Dwg_File_Type.DWG);if(!dwg)throw new Error('הקובץ לא נקרא');
-  const d=lib.convert(dwg);lib.dwg_free(dwg);const p=convertDb(d,name);await put('projects',p);st('');
+  const d=lib.convert(dwg);lib.dwg_free(dwg);return convertDb(d,name)}
+async function importDwgBuffer(buf,name){const p=await readDwg(buf,name);await put('projects',p);st('');
   toast('נטען: '+p.name+' · '+p.pts.filter(x=>x.k==='mh').length+' שוחות מדודות');await home();openProject(p.id)}
 // world file: x = A*col + B*row + C ; y = D*col + E*row + F  (C,F = centre of the top-left pixel)
 function parseWorld(txt){const v=txt.trim().split(/\s+/).map(Number);if(v.length<6||v.some(isNaN))throw new Error('קובץ העיגון לא תקין');return{A:v[0],D:v[1],B:v[2],E:v[3],C:v[4],F:v[5]}}
@@ -433,6 +437,13 @@ $('#bgIn').addEventListener('change',async e=>{const fs=[...e.target.files].map(
 $('#bgLink').onclick=async()=>{if(!P)return;let t='';try{t=await navigator.clipboard.readText()}catch(e){}const m=t&&t.match(DBXURL);
   if(!m)return toast('העתק קודם בדרופבוקס קישור לתיקייה של התצ״א (שתף ← העתק קישור)');$('#layers').classList.remove('open');$('#bLay').classList.remove('on');
   bgTarget=P.id;toast('מוריד מדרופבוקס…');st('');await fromLink(m[0]);const e=$('#imp').textContent;if(/^שגיאה|^זו תמונה/.test(e)){bgTarget=null;toast(e)}};
+// add a DWG to the open project, next to any DWG and aerials it already has (everything is in ITM, so it lines up)
+$('#dwgAdd').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!P)return;$('#layers').classList.remove('open');$('#bLay').classList.remove('on');toast('קורא את '+f.name+'…');
+  try{const q=await readDwg(await f.arrayBuffer(),f.name),p=await get('projects',P.id),ds=dwgs(p),i=ds.length,hadSurvey=p.lines.length||p.pts.length;
+    p.dwgs=[...ds,{name:f.name.replace(/\.dwg$/i,'')}];p.lines=p.lines.concat(q.lines.map(l=>({...l,s:i})));p.pts=p.pts.concat(q.pts.map(x=>({...x,s:i})));   // new points go at the end: documented manholes keep their links
+    if(!p.plan&&q.plan)p.plan=q.plan;if(!hadSurvey&&!p.file)p.file=f.name;p.blank=false;await put('projects',p);st('');
+    toast(`נוספה מפה: ${q.pts.filter(x=>x.k==='mh').length} שוחות מדודות`);openProject(p.id)}
+  catch(err){console.error(err);st('');toast('שגיאה: '+(err.message||err))}});
 $('#dwgIn').addEventListener('change',async e=>{const fs=[...e.target.files].map(f=>({name:f.name,blob:f}));e.target.value='';if(fs.length)handleFiles(fs)});
 // Dropbox shared links
 async function dbxLinkFile(url,path,retry=true){const t=await dbxToken();const r=await fetch('https://content.dropboxapi.com/2/sharing/get_shared_link_file',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':hdr(path?{url,path}:{url})}});
@@ -462,9 +473,11 @@ $('#linkGo').onclick=()=>{const m=$('#linkIn').value.match(DBXURL);if(!m)return 
 let bgIds=[],bgUrls=[],bgOp=+(LS.get('bgOp')||1);
 async function drawBgs(bs){for(const id of bgIds){if(map.getLayer(id))map.removeLayer(id);if(map.getSource(id))map.removeSource(id)}bgUrls.forEach(URL.revokeObjectURL);bgIds=[];bgUrls=[];
   for(const b of bs)b.tiles.forEach((t,i)=>{const id=`bg_${b.id}_${i}`,u=URL.createObjectURL(t.blob);bgUrls.push(u);map.addSource(id,{type:'image',url:u,coordinates:t.corners});
-    map.addLayer({id,type:'raster',source:id,layout:{visibility:vis.bg?'visible':'none'},paint:{'raster-opacity':bgOp,'raster-fade-duration':0}},'ln');bgIds.push(id)});
-  $('#bgBox').hidden=!bs.length;$('#bgList').innerHTML=bs.map(b=>`<div class="bgr"><span>${esc(b.name)}${b.res?` · ${b.res.toFixed(2)} מ׳/פיקסל`:''}</span><button data-del="${b.id}">מחק</button></div>`).join('')}
+    map.addLayer({id,type:'raster',source:id,layout:{visibility:bgOn(b)?'visible':'none'},paint:{'raster-opacity':bgOp,'raster-fade-duration':0}},'ln');bgIds.push(id)});
+  curBgs=bs;$('#bgBox').hidden=!bs.length;$('#bgList').innerHTML=bs.map(b=>`<div class="bgr"><input type="checkbox" data-bg="${b.id}" ${bgOff.includes(b.id)?'':'checked'}><span><bdi>${esc(b.name)}</bdi>${b.res?` · ${b.res.toFixed(2)} מ׳/פיקסל`:''}</span><button data-del="${b.id}">מחק</button></div>`).join('')}
 $('#bgOp').value=bgOp;$('#bgOp').addEventListener('input',e=>{bgOp=+e.target.value;LS.set('bgOp',String(bgOp));bgIds.forEach(id=>map.setPaintProperty(id,'raster-opacity',bgOp))});
+$('#bgList').addEventListener('change',e=>{const id=e.target.dataset.bg;if(!id)return;e.stopPropagation();bgOff=e.target.checked?bgOff.filter(x=>x!==id):[...bgOff,id];saveVis();applyBgVis()});
+$('#dwgList').addEventListener('change',e=>{const i=e.target.dataset.dwg;if(i==null)return;e.stopPropagation();const n=+i;dwgOff=e.target.checked?dwgOff.filter(x=>x!==n):[...dwgOff,n];saveVis();applyBgVis()});
 $('#bgList').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)arm(b,'בטוח?',async()=>{await del('bgs',b.dataset.del);drawBgs(await byIdx('bgs','pid',P.id))})});
 
 
@@ -480,11 +493,18 @@ $('#plist').addEventListener('click',e=>{const rn=e.target.closest('[data-ren]')
 let P=null,PT=[],A=null,recs=new Map(),recByPt=new Map(),map,mapReady,B;
 const vis={mh:1,mhtxt:1,pts:1,lns:1,flw:1,sp:1,h:0,lbl:1,bg:1,snap:LS.get('nosnap')?0:1};
 // documented objects are shown per layer (points / lines / flows) and, inside each layer, per infrastructure; saved per project
-let hid={pts:[],lns:[],flw:[]};const GRP={mh:'pts',el:'pts',line:'lns',flow:'flw'},GNAME={pts:'נקודות',lns:'קווים',flw:'כיווני זרימה'};
+let hid={pts:[],lns:[],flw:[]},bgOff=[],dwgOff=[],curBgs=[];   // bgOff: aerial ids switched off; dwgOff: DWG file indexes switched off
+const GRP={mh:'pts',el:'pts',line:'lns',flow:'flw'},GNAME={pts:'נקודות',lns:'קווים',flw:'כיווני זרימה'};
 const shown=r=>{const g=GRP[typ(r)];return !!vis[g]&&!hid[g].includes(r.infra||'none')};
-function loadVis(){let o=null;try{o=JSON.parse(LS.get('vis:'+P.id)||'null')}catch(e){}hid={pts:[],lns:[],flw:[],...(o&&o.hid||{})};for(const g of['pts','lns','flw']){vis[g]=o&&o.off&&o.off.includes(g)?0:1;const cb=$(`#layers input[data-k="${g}"]`);if(cb)cb.checked=!!vis[g]}}
-function saveVis(){LS.set('vis:'+P.id,JSON.stringify({hid,off:['pts','lns','flw'].filter(g=>!vis[g])}))}
-function hiddenSummary(){const out=[];for(const g of['pts','lns','flw']){const R=[...recs.values()].filter(r=>GRP[typ(r)]===g);if(!R.length)continue;if(!vis[g]){out.push(GNAME[g]+': כל השכבה');continue}
+function loadVis(){let o=null;try{o=JSON.parse(LS.get('vis:'+P.id)||'null')}catch(e){}hid={pts:[],lns:[],flw:[],...(o&&o.hid||{})};bgOff=o&&o.bgOff||[];dwgOff=o&&o.dwgOff||[];
+  for(const k of['bg','dwg']){vis[k]=o&&o.off&&o.off.includes(k)?0:1;const cb=$(`#layers input[data-k="${k}"]`);if(cb)cb.checked=!!vis[k]}for(const g of['pts','lns','flw']){vis[g]=o&&o.off&&o.off.includes(g)?0:1;const cb=$(`#layers input[data-k="${g}"]`);if(cb)cb.checked=!!vis[g]}}
+function saveVis(){LS.set('vis:'+P.id,JSON.stringify({hid,bgOff,dwgOff,off:['pts','lns','flw','bg','dwg'].filter(g=>!vis[g])}))}
+const bgOn=b=>!!vis.bg&&!bgOff.includes(b.id),dwgOn=i=>!!vis.dwg&&!dwgOff.includes(i||0);
+const dwgs=p=>p.dwgs||((p.lines.length||p.pts.length)?[{name:p.file||'DWG'}]:[]);
+function applyBgVis(){if(!map)return;for(const id of bgIds){const bid=id.split('_')[1];map.setLayoutProperty(id,'visibility',vis.bg&&!bgOff.includes(bid)?'visible':'none')}
+  if(map.getLayer('ln')){map.setLayoutProperty('ln','visibility',vis.dwg?'visible':'none');map.setFilter('ln',dwgOff.length?['!',['in',['coalesce',['get','s'],0],['literal',dwgOff]]]:null)}}
+function hiddenSummary(){const out=[];
+  for(const b of curBgs)if(!bgOn(b))out.push('תצ״א: '+b.name);if(P)dwgs(P).forEach((d,i)=>{if(!dwgOn(i))out.push('מפת DWG: '+d.name)});for(const g of['pts','lns','flw']){const R=[...recs.values()].filter(r=>GRP[typ(r)]===g);if(!R.length)continue;if(!vis[g]){out.push(GNAME[g]+': כל השכבה');continue}
   const ks=[...new Set(R.map(r=>r.infra||'none'))].filter(k=>hid[g].includes(k));if(ks.length)out.push(GNAME[g]+': '+ks.map(k=>k==='none'?'ללא תשתית':IC[k][1]).join(', '))}return out}
 function layerChips(){for(const box of document.querySelectorAll('#layers .ich')){const g=box.dataset.g,ks=[...new Set([...recs.values()].filter(r=>GRP[typ(r)]===g).map(r=>r.infra||'none'))];
   const order=INFRA.map(i=>i[0]).concat('none'),html=ks.length?ks.sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(k=>`<button data-k="${k}" class="${hid[g].includes(k)?'off':''}"><i style="background:${k==='none'?'#8D8D8D':IC[k][2]}"></i>${k==='none'?'ללא תשתית':IC[k][1]}</button>`).join('')+(ks.length>1?`<button class="all" data-all="${hid[g].length?1:0}">${hid[g].length?'הכול':'כלום'}</button>`:''):'<span style="font-size:13px;color:var(--mute)">אין עדיין</span>';
@@ -521,19 +541,21 @@ function initMap(){map=new maplibregl.Map({container:'map',style:{version:8,sour
     map.addLayer({id:'acc',type:'fill',source:'acc',paint:{'fill-color':'rgba(29,111,214,.12)','fill-outline-color':'rgba(29,111,214,.5)'}});
     map.addLayer({id:'me',type:'circle',source:'me',paint:{'circle-radius':8,'circle-color':'#1d6fd6','circle-stroke-color':'#fff','circle-stroke-width':3}});
     res()}));
-  let rafU=0;map.on('move',()=>{if(!rafU)rafU=requestAnimationFrame(()=>{rafU=0;update()})});   // at most one refresh per frame while the map movesmap.on('resize',labels);
+  let rafU=0;map.on('move',()=>{if(!rafU)rafU=requestAnimationFrame(()=>{rafU=0;update()})});   // at most one refresh per frame while the map moves
+  map.on('resize',labels);
   map.on('dragstart',()=>{if(follow){follow=false;gpsBtn()}})}
 async function openProject(id){activeLine=null;flowFrom=null;moving=null;const p=await get('projects',id);if(!p)return home();P=p;LS.set('last',p.id);
   PT=p.pts.map((x,i)=>({...x,id:i}));A=affine(p.ref);$('#pname').firstChild.textContent=p.name;screen('mapv');
   if(!map)initMap();map.resize();await mapReady;
-  map.getSource('ln').setData(fc(p.lines.map(l=>({type:'Feature',properties:{l:l.l},geometry:{type:'LineString',coordinates:l.c}}))));
+  map.getSource('ln').setData(fc(p.lines.map(l=>({type:'Feature',properties:{l:l.l,s:l.s||0},geometry:{type:'LineString',coordinates:l.c}}))));
   map.getSource('pt').setData(fc(PT.map(x=>({type:'Feature',properties:{k:x.k},geometry:{type:'Point',coordinates:x.ll}}))));
-  const bgs=await byIdx('bgs','pid',p.id);await drawBgs(bgs);
+  loadVis();const bgs=await byIdx('bgs','pid',p.id);await drawBgs(bgs);
   const street=!bgs.length&&!p.lines.length&&!p.pts.length;   // no survey and no aerial: show a street map so the field work has a reference
   if(!map.getLayer('osm'))map.addLayer({id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':.85}},'ln');map.setLayoutProperty('osm','visibility',street?'visible':'none');$('#osmAttr').hidden=!street;
   let lo=[180,90,-180,-90];const ext=c=>{lo=[Math.min(lo[0],c[0]),Math.min(lo[1],c[1]),Math.max(lo[2],c[0]),Math.max(lo[3],c[1])]};PT.forEach(x=>ext(x.ll));
   if(!PT.length)p.lines.forEach(l=>l.c.forEach(ext));if(!PT.length&&!p.lines.length)bgs.forEach(b=>b.tiles.forEach(tl=>tl.corners.forEach(ext)));if(lo[0]>lo[2])p.ref.forEach(r=>ext(r.ll));
-  loadVis();await loadRecs();
+  loadVis();await loadRecs();applyBgVis();const ds=dwgs(p);$('#dwgBox').hidden=!ds.length;$('#layers input[data-k="dwg"]').checked=!!vis.dwg;
+  $('#dwgList').innerHTML=ds.length>1?ds.map((d,i)=>`<div class="bgr"><input type="checkbox" data-dwg="${i}" ${dwgOff.includes(i)?'':'checked'}><span><bdi>${esc(d.name)}</bdi></span></div>`).join(''):'';
   if(street&&recs.size){lo=[180,90,-180,-90];const w=o=>{if(o&&typeof o==='object'){if(Array.isArray(o.ll))ext(o.ll);Object.values(o).forEach(w)}};recs.forEach(w)}   // a project without background is framed by what was documented
   farMg=p.blank&&!bgs.length?.3:.02;B=[[lo[0],lo[1]],[lo[2],lo[3]]];map.setMaxBounds([[lo[0]-farMg,lo[1]-farMg],[lo[2]+farMg,lo[3]+farMg]]);fit(false);update()}
 let farMg=.02;
@@ -722,7 +744,7 @@ $('#sf').addEventListener('submit',e=>{e.preventDefault();const q=$('#q').value.
   const ll=p?p.ll:r?r.ll:null;if(!ll)return toast('לא נמצאה נקודה '+q);follow=false;gpsBtn();map.flyTo({center:ll,zoom:21.5})});
 $('#bFit').onclick=()=>{follow=false;gpsBtn();fit()};
 $('#bLay').onclick=()=>{$('#layers').classList.toggle('open');$('#bLay').classList.toggle('on')};
-$('#layers').addEventListener('change',e=>{const k=e.target.dataset.k;vis[k]=e.target.checked?1:0;if(k==='snap'){LS.set('nosnap',vis.snap?'':'1');cur=null;update();return}if(k==='bg'){bgIds.forEach(id=>map.setLayoutProperty(id,'visibility',vis.bg?'visible':'none'));return}if(GNAME[k]){saveVis();cur=null;drawRecs();update();return}if(k!=='lbl')map.setLayoutProperty(k,'visibility',vis[k]?'visible':'none');update()});
+$('#layers').addEventListener('change',e=>{const k=e.target.dataset.k;vis[k]=e.target.checked?1:0;if(k==='snap'){LS.set('nosnap',vis.snap?'':'1');cur=null;update();return}if(k==='bg'||k==='dwg'){saveVis();applyBgVis();return}if(GNAME[k]){saveVis();cur=null;drawRecs();update();return}if(k!=='lbl')map.setLayoutProperty(k,'visibility',vis[k]?'visible':'none');update()});
 $('#layers').addEventListener('click',e=>{const ex=e.target.closest('.ex');if(ex){const b=$(`#layers .ich[data-g="${ex.dataset.g}"]`);b.hidden=!b.hidden;ex.classList.toggle('open',!b.hidden);layerChips();return}
   const c=e.target.closest('.ich button');if(!c||!P)return;const g=c.closest('.ich').dataset.g;
   if(c.dataset.all!=null)hid[g]=c.dataset.all==='1'?[]:[...new Set([...recs.values()].filter(r=>GRP[typ(r)]===g).map(r=>r.infra||'none'))];
@@ -945,11 +967,11 @@ async function sketchCanvas(o){const page=o.size==='A3'?[420,297]:[297,210],k=(o
   const cxm=(bx.x0+bx.x1)/2,cym=(bx.y0+bx.y1)/2,X=x=>dx+mm(dw)/2+(x-cxm)/mpm*k,Y=y=>dy+mm(dh)/2-(y-cym)/mpm*k,XY=([x,y])=>[X(x),Y(y)];
   g.save();g.beginPath();g.rect(dx,dy,mm(dw),mm(dh));g.clip();
   // background photo
-  if(o.bg)for(const b of await byIdx('bgs','pid',P.id))for(const t of b.tiles){const im=await createImageBitmap(t.blob),[tl,tr,,bl]=t.corners.map(c=>XY(itmLL(c)));
+  if(o.bg)for(const b of (await byIdx('bgs','pid',P.id)).filter(bgOn))for(const t of b.tiles){const im=await createImageBitmap(t.blob),[tl,tr,,bl]=t.corners.map(c=>XY(itmLL(c)));
     g.save();g.globalAlpha=P.lines.length?.55:.9;g.setTransform((tr[0]-tl[0])/im.width,(tr[1]-tl[1])/im.width,(bl[0]-tl[0])/im.height,(bl[1]-tl[1])/im.height,tl[0],tl[1]);g.drawImage(im,0,0);g.restore()}
   // survey drawing
   g.lineCap='round';g.lineJoin='round';
-  for(const l of P.lines){const c=l.c.map(itmLL).map(XY);g.beginPath();c.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));const strong=/^M2[24]/.test(l.l||'');g.strokeStyle=strong?'#55595e':'#a9adb2';g.lineWidth=mm(strong?.3:.18);g.stroke()}
+  for(const l of P.lines){if(!dwgOn(l.s))continue;const c=l.c.map(itmLL).map(XY);g.beginPath();c.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));const strong=/^M2[24]/.test(l.l||'');g.strokeStyle=strong?'#55595e':'#a9adb2';g.lineWidth=mm(strong?.3:.18);g.stroke()}
   for(const p of PT){const[u,v]=XY([p.x,p.y]);if(p.k==='sign'||p.k==='pole'){g.fillStyle='#8a96a3';g.beginPath();g.arc(u,v,mm(.45),0,7);g.fill()}
     if((p.k==='mh'||p.k==='mhtxt')&&!recByPt.has(p.id)){g.strokeStyle=p.k==='mh'?'#d1261b':'#ec7a00';g.fillStyle='#fff';g.lineWidth=mm(.3);g.beginPath();g.arc(u,v,mm(.9),0,7);g.fill();g.stroke()}}
   // documented items
@@ -1025,7 +1047,7 @@ $('#bPdf').onclick=async()=>{$('#exBgRow').hidden=!(await byIdx('bgs','pid',P.id
 $('#exS').addEventListener('click',e=>{const b=e.target.closest('[data-sz],[data-sc],[data-th],[data-fm]');if(!b)return;const a=b.dataset.sz?'[data-sz]':b.dataset.sc?'[data-sc]':b.dataset.th?'[data-th]':'[data-fm]';
   if(b.dataset.fm){const dx=b.dataset.fm==='dxf';$('#exPdfOpts').hidden=dx;$('#exDxfOpts').hidden=!dx;$('#exGo').textContent=dx?'צור DXF':'צור PDF';$('#exOut').hidden=true;$('#exMsg').textContent=''}$('#exS').querySelectorAll(a).forEach(x=>x.classList.toggle('on',x===b))});
 $('#exGo').onclick=()=>{const h=hiddenSummary();   // hidden infrastructures are left out of the export: say so first
-  if(h.length&&!confirm('שים לב – יש תשתיות כבויות והן לא ייכללו ביצוא:\n\n'+h.join('\n')+'\n\nלהמשיך?'))return;
+  if(h.length&&!confirm('שים לב – יש שכבות כבויות והן לא ייכללו ביצוא:\n\n'+h.join('\n')+'\n\nלהמשיך?'))return;
   ($('#exS [data-fm].on').dataset.fm==='dxf'?makeDxf:makePdf)()};
 $('#exShare').onclick=async()=>{if(!pdfFile)return;const fs=[pdfFile,...pdfExtra];try{if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs,title:pdfFile.name});else $('#exOpen').click()}catch(e){if(e.name!=='AbortError')$('#exOpen').click()}};
 /* ---------- DXF export (AutoCAD 2007 DXF, UTF-8, ITM coordinates – overlays directly on the surveyor's DWG) ---------- */
@@ -1096,7 +1118,7 @@ async function makeDxf(){const th=+($('#exS .on[data-th]')?.dataset.th||.4),with
   try{if(!recs.size)throw new Error('אין עדיין תיעוד בפרויקט');
     const d=new Date(),stamp=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`,base=`${safe(P.name)} – תיעוד ${stamp}`;
     // background photos go next to the DXF as JPG files; the DXF points to them by file name
-    const bgFiles=[],files=[];if(withBg){let i=0;for(const b of await byIdx('bgs','pid',P.id))for(const tl of b.tiles){i++;const bm=await createImageBitmap(tl.blob),file=`${base} רקע ${i}.jpg`;
+    const bgFiles=[],files=[];if(withBg){let i=0;for(const b of (await byIdx('bgs','pid',P.id)).filter(bgOn))for(const tl of b.tiles){i++;const bm=await createImageBitmap(tl.blob),file=`${base} רקע ${i}.jpg`;
       bgFiles.push({file,corners:tl.corners,w:bm.width,h:bm.height});files.push(new File([tl.blob],file,{type:'image/jpeg'}))}}
     // two background files with the same name: the smaller one gets a trailing 1
     for(let i=0;i<files.length;i++)for(let j=i+1;j<files.length;j++)if(files[i].name===files[j].name){const k=files[i].size<=files[j].size?i:j,nm=files[k].name.replace(/(\.[^.]+)$/,'1$1');files[k]=new File([files[k]],nm,{type:'image/jpeg'});bgFiles[k].file=nm}
