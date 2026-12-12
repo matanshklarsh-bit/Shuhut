@@ -328,7 +328,7 @@ const IC=Object.fromEntries(INFRA.map(i=>[i[0],i]));
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let tt;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),2000)}
+let tt;function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),ms||2000)}
 function screen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
 // two-tap confirm (window.confirm is blocked in iOS home-screen apps)
 function arm(btn,label,fn){if(btn.classList.contains('arm')){btn.classList.remove('arm');btn.textContent=btn.dataset.t;fn();return}btn.dataset.t=btn.textContent;btn.textContent=label;btn.classList.add('arm');setTimeout(()=>{if(btn.classList.contains('arm')){btn.classList.remove('arm');btn.textContent=btn.dataset.t}},3500)}
@@ -390,7 +390,7 @@ const GEOTIFF='https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.j
 const WORLD=/\.(pgw|jgw|tfw|wld|j2w|gfw|bpw)$/i,IMG=/\.(png|jpe?g|tiff?|webp|gif|bmp)$/i,TIF=/\.tiff?$/i;
 const base=n=>n.replace(/\.[^.]+$/,'').toLowerCase();
 async function needProj4(){if(!window.proj4)await loadScript(PROJ4);proj4.defs('EPSG:2039',ITMDEF)}
-const st=t=>{$('#imp').textContent=t||''};
+const st=t=>{$('#imp').textContent=t||'';if(t&&$('#mapv').classList.contains('on'))toast(t,/^שגיאה|^זו |^לא /.test(t)?6000:2500)};   // inside a project the home-screen status line is hidden: show it as a toast
 async function readDwg(buf,name){st('טוען את מנוע ה-DWG… (בפעם הראשונה צריך אינטרנט)');
   const mod=await import(LIBDWG+'dist/libredwg-web.js');await needProj4();const lib=await mod.LibreDwg.create(LIBDWG+'wasm');st('קורא את '+name+'…');
   const dwg=lib.dwg_read_data(buf,mod.Dwg_File_Type.DWG);if(!dwg)throw new Error('הקובץ לא נקרא');
@@ -445,7 +445,9 @@ async function addDwgToProject(fname,buf){const f={name:fname};toast('קורא �
   try{const q=await readDwg(buf,f.name),p=await get('projects',P.id),ds=dwgs(p),i=ds.length,hadSurvey=p.lines.length||p.pts.length;
     p.dwgs=[...ds,{name:f.name.replace(/\.dwg$/i,'')}];p.lines=p.lines.concat(q.lines.map(l=>({...l,s:i})));p.pts=p.pts.concat(q.pts.map(x=>({...x,s:i})));   // new points go at the end: documented manholes keep their links
     if(!p.plan&&q.plan)p.plan=q.plan;if(!hadSurvey&&!p.file)p.file=f.name;p.blank=false;await put('projects',p);st('');
-    toast(`נוספה מפה: ${q.pts.filter(x=>x.k==='mh').length} שוחות מדודות`);openProject(p.id)}
+    await openProject(p.id);let lo=[180,90,-180,-90];const ext=c=>{lo=[Math.min(lo[0],c[0]),Math.min(lo[1],c[1]),Math.max(lo[2],c[0]),Math.max(lo[3],c[1])]};
+    q.pts.forEach(x=>ext(x.ll));q.lines.forEach(l=>l.c.forEach(ext));if(lo[0]<=lo[2])map.fitBounds([[lo[0],lo[1]],[lo[2],lo[3]]],{padding:40,duration:0});
+    toast(`נוספה מפה ${f.name}: ${q.lines.length} קווים, ${q.pts.filter(x=>x.k==='mh').length} שוחות מדודות`,5000)}
   catch(err){console.error(err);st('');toast('שגיאה: '+(err.message||err))}}
 $('#dwgIn').addEventListener('change',async e=>{const fs=[...e.target.files].map(f=>({name:f.name,blob:f}));e.target.value='';if(fs.length)handleFiles(fs)});
 // Dropbox shared links
@@ -476,8 +478,8 @@ $('#linkGo').onclick=()=>{const m=$('#linkIn').value.match(DBXURL);if(!m)return 
 let bgIds=[],bgUrls=[],bgOp=+(LS.get('bgOp')||1);
 async function drawBgs(bs){for(const id of bgIds){if(map.getLayer(id))map.removeLayer(id);if(map.getSource(id))map.removeSource(id)}bgUrls.forEach(URL.revokeObjectURL);bgIds=[];bgUrls=[];
   for(const b of bs)b.tiles.forEach((t,i)=>{const id=`bg_${b.id}_${i}`,u=URL.createObjectURL(t.blob);bgUrls.push(u);map.addSource(id,{type:'image',url:u,coordinates:t.corners});
-    map.addLayer({id,type:'raster',source:id,layout:{visibility:bgOn(b)?'visible':'none'},paint:{'raster-opacity':bgOp,'raster-fade-duration':0}},'ln');bgIds.push(id)});
-  curBgs=bs;$('#bgBox').hidden=!bs.length;$('#bgList').innerHTML=bs.map(b=>`<div class="bgr"><input type="checkbox" data-bg="${b.id}" ${bgOff.includes(b.id)?'':'checked'}><span><bdi>${esc(b.name)}</bdi>${b.res?` · ${b.res.toFixed(2)} מ׳/פיקסל`:''}</span><button data-del="${b.id}">מחק</button></div>`).join('')}
+    map.addLayer({id,type:'raster',source:id,layout:{visibility:bgOn(b)?'visible':'none'},paint:{'raster-opacity':bgOp,'raster-fade-duration':0}},'lnHalo');bgIds.push(id)});
+  curBgs=bs;applyBgVis();$('#bgBox').hidden=!bs.length;$('#bgList').innerHTML=bs.map(b=>`<div class="bgr"><input type="checkbox" data-bg="${b.id}" ${bgOff.includes(b.id)?'':'checked'}><span><bdi>${esc(b.name)}</bdi>${b.res?` · ${b.res.toFixed(2)} מ׳/פיקסל`:''}</span><button data-del="${b.id}">מחק</button></div>`).join('')}
 $('#bgOp').value=bgOp;$('#bgOp').addEventListener('input',e=>{bgOp=+e.target.value;LS.set('bgOp',String(bgOp));bgIds.forEach(id=>map.setPaintProperty(id,'raster-opacity',bgOp))});
 $('#bgList').addEventListener('change',e=>{const id=e.target.dataset.bg;if(!id)return;e.stopPropagation();bgOff=e.target.checked?bgOff.filter(x=>x!==id):[...bgOff,id];saveVis();applyBgVis()});
 $('#dwgList').addEventListener('change',e=>{const i=e.target.dataset.dwg;if(i==null)return;e.stopPropagation();const n=+i;dwgOff=e.target.checked?dwgOff.filter(x=>x!==n):[...dwgOff,n];saveVis();applyBgVis()});
@@ -505,7 +507,10 @@ function saveVis(){LS.set('vis:'+P.id,JSON.stringify({hid,bgOff,dwgOff,off:['pts
 const bgOn=b=>!!vis.bg&&!bgOff.includes(b.id),dwgOn=i=>!!vis.dwg&&!dwgOff.includes(i||0);
 const dwgs=p=>p.dwgs||((p.lines.length||p.pts.length)?[{name:p.file||'DWG'}]:[]);
 function applyBgVis(){if(!map)return;for(const id of bgIds){const bid=id.split('_')[1];map.setLayoutProperty(id,'visibility',vis.bg&&!bgOff.includes(bid)?'visible':'none')}
-  if(map.getLayer('ln')){map.setLayoutProperty('ln','visibility',vis.dwg?'visible':'none');map.setFilter('ln',dwgOff.length?['!',['in',['coalesce',['get','s'],0],['literal',dwgOff]]]:null)}}
+  if(map.getLayer('ln')){const f=dwgOff.length?['!',['in',['coalesce',['get','s'],0],['literal',dwgOff]]]:null,anyBg=curBgs.some(bgOn);
+    map.setLayoutProperty('ln','visibility',vis.dwg?'visible':'none');map.setFilter('ln',f);
+    map.setLayoutProperty('lnHalo','visibility',vis.dwg&&anyBg?'visible':'none');map.setFilter('lnHalo',f);
+    map.setPaintProperty('ln','line-color',anyBg?['match',['slice',['get','l'],0,3],'M24','#111','M22','#111','#2b2f33']:['match',['slice',['get','l'],0,3],'M24','#33383d','M22','#33383d','#8c9197'])}}
 function hiddenSummary(){const out=[];
   for(const b of curBgs)if(!bgOn(b))out.push('תצ״א: '+b.name);if(P)dwgs(P).forEach((d,i)=>{if(!dwgOn(i))out.push('מפת DWG: '+d.name)});for(const g of['pts','lns','flw']){const R=[...recs.values()].filter(r=>GRP[typ(r)]===g);if(!R.length)continue;if(!vis[g]){out.push(GNAME[g]+': כל השכבה');continue}
   const ks=[...new Set(R.map(r=>r.infra||'none'))].filter(k=>hid[g].includes(k));if(ks.length)out.push(GNAME[g]+': '+ks.map(k=>k==='none'?'ללא תשתית':IC[k][1]).join(', '))}return out}
@@ -525,6 +530,7 @@ function initMap(){map=new maplibregl.Map({container:'map',style:{version:8,sour
     map.addSource('osm',{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19});
     map.on('styleimagemissing',e=>{if(!map.hasImage(e.id))map.addImage(e.id,makeIcon(e.id),{pixelRatio:2})});
     const R=(a,b)=>['interpolate',['linear'],['zoom'],16,a,22,b];
+    map.addLayer({id:'lnHalo',type:'line',source:'ln',layout:{visibility:'none','line-join':'round'},paint:{'line-color':'#fff','line-opacity':.75,'line-width':['interpolate',['linear'],['zoom'],16,2,20,3.4,23,5]}});
     map.addLayer({id:'ln',type:'line',source:'ln',paint:{'line-color':['match',['slice',['get','l'],0,3],'M24','#33383d','M22','#33383d','#8c9197'],'line-width':['interpolate',['linear'],['zoom'],16,.6,20,1.4,23,2.6]}});
     map.addLayer({id:'h',type:'circle',source:'pt',filter:['==','k','h'],layout:{visibility:'none'},paint:{'circle-radius':R(1,2.5),'circle-color':'#b4b0a6'}});
     map.addLayer({id:'sp',type:'circle',source:'pt',filter:['in','k','sign','pole'],paint:{'circle-radius':R(1.5,4),'circle-color':'#7c8a99'}});
@@ -554,7 +560,7 @@ async function openProject(id){activeLine=null;flowFrom=null;moving=null;const p
   map.getSource('pt').setData(fc(PT.map(x=>({type:'Feature',properties:{k:x.k},geometry:{type:'Point',coordinates:x.ll}}))));
   loadVis();const bgs=await byIdx('bgs','pid',p.id);await drawBgs(bgs);
   const street=!bgs.length&&!p.lines.length&&!p.pts.length;   // no survey and no aerial: show a street map so the field work has a reference
-  if(!map.getLayer('osm'))map.addLayer({id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':.85}},'ln');map.setLayoutProperty('osm','visibility',street?'visible':'none');$('#osmAttr').hidden=!street;
+  if(!map.getLayer('osm'))map.addLayer({id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':.85}},'lnHalo');map.setLayoutProperty('osm','visibility',street?'visible':'none');$('#osmAttr').hidden=!street;
   let lo=[180,90,-180,-90];const ext=c=>{lo=[Math.min(lo[0],c[0]),Math.min(lo[1],c[1]),Math.max(lo[2],c[0]),Math.max(lo[3],c[1])]};PT.forEach(x=>ext(x.ll));
   if(!PT.length)p.lines.forEach(l=>l.c.forEach(ext));if(!PT.length&&!p.lines.length)bgs.forEach(b=>b.tiles.forEach(tl=>tl.corners.forEach(ext)));if(lo[0]>lo[2])p.ref.forEach(r=>ext(r.ll));
   loadVis();await loadRecs();applyBgVis();const ds=dwgs(p);$('#dwgBox').hidden=!ds.length;$('#layers input[data-k="dwg"]').checked=!!vis.dwg;
