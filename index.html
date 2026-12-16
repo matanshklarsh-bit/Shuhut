@@ -139,6 +139,8 @@ header h1 small{display:block;font-size:12px;font-weight:500;color:var(--mute)}
 #cstat.ok{background:var(--ok)}
 #camBot{position:absolute;bottom:0;left:0;right:0;padding:12px 14px calc(var(--sb) + 14px);background:linear-gradient(transparent,rgba(0,0,0,.7));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;z-index:2}
 #strip{display:flex;gap:6px;overflow:hidden}
+.libb{margin-inline-start:auto;flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.8);background:rgba(0,0,0,.35);color:#fff;font:700 14px Heebo;cursor:pointer}
+.grid figure figcaption{position:absolute;bottom:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px}
 #strip img{width:46px;height:46px;border-radius:8px;object-fit:cover;border:2px solid #fff}
 #shoot{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25);cursor:pointer;transition:background .15s}
 #shoot.ok{background:var(--ok)}
@@ -270,14 +272,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
     <path d="M90 100h20M100 90v20" stroke="rgba(255,255,255,.8)" stroke-width="2"/>
   </svg>
   <div id="camTop">
-    <div class="t"><button class="ib" id="camX" aria-label="סגור"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span id="camName"></span></div>
+    <div class="t"><button class="ib" id="camX" aria-label="סגור"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span id="camName"></span><button id="libBtn" class="libb">מהספרייה</button></div>
     <div class="inf" id="camInf"></div>
   </div>
-  <div id="camErr"><div><div id="camErrT">אין גישה למצלמה</div><button class="lnk" id="useNat">פתח את מצלמת האייפון</button></div></div>
+  <div id="camErr"><div><div id="camErrT">אין גישה למצלמה</div><button class="lnk" id="useNat">פתח את מצלמת האייפון</button><button class="lnk" id="useLib">בחר מהספרייה</button></div></div>
   <div id="cstat">מצפן לא זמין</div>
   <div id="camBot"><div id="strip"></div><button id="shoot" aria-label="צלם"></button><button id="done">סיום</button></div>
   <div id="flash"></div>
   <input type="file" id="native" accept="image/*" capture="environment">
+  <input type="file" id="lib" accept="image/*" multiple hidden>
 </section>
 
 <!-- VIEWER -->
@@ -653,12 +656,30 @@ function targets(){const t=[],R=[...recs.values()].filter(shown);
   if(mode==='mh'){mhPts();recsOf('mh');recsOf('el');spPts(true);lvs()}else if(mode==='el'){mhPts();recsOf('mh');spPts();recsOf('el')}
   else if(mode==='line'){mhPts();recsOf('mh');recsOf('el');spPts();lvs()}
   else{mhPts();recsOf('mh');{for(const r of R)if(typ(r)==='el'&&r.el==='קולטן')t.push({t:'rec',r,ll:r.ll});for(const r of R)if(typ(r)==='line'&&(r.infra==='sewer'||r.infra==='drain'))r.pts.forEach((q,i)=>t.push({t:'lv',r,i,ll:q.ll}))}}return t}
-const tName=o=>o.t==='rec'?o.r.name:o.t==='lv'?`${o.r.name} · נק׳ ${o.i+1}`:o.p.k==='mh'?(o.p.name?'ת.ב. '+o.p.name:'ת.ב. ללא מספר'):o.p.k==='pole'?('עמוד '+(o.p.name||'')).trim():o.p.k==='sign'?('תמרור '+(o.p.name||'')).trim():o.p.name;
-const tXY=o=>o.t==='rec'?o.r.xy:o.t==='lv'?o.r.pts[o.i].xy:[o.p.x,o.p.y];
+// a stable id per line point, so its photos stay with it when points are inserted or removed
+function vidOf(L,i){const v=L.pts[i];if(!v.vid)v.vid=uid();return v.vid}
+// links to line points are stored by index: keep them right when a point is inserted (delta 1) or removed (gone = its index)
+async function shiftRefs(lineId,from,delta,gone){for(const r of[...recs.values()]){let ch=false;
+  const fix=o=>{if(!o||!o.ref||o.ref.line!==lineId)return;if(gone!=null&&o.ref.i===gone){o.ref=null;ch=true}else if(o.ref.i>=from){o.ref.i+=delta;ch=true}};
+  if(typ(r)==='line')r.pts.forEach(fix);if(typ(r)==='flow'){fix(r.a);fix(r.b)}if(ch)await saveRec(r)}}
+// the crosshair on a line between two of its points (only when nothing else is in reach)
+function segNear(c,m){let best=null;for(const r of recs.values()){if(typ(r)!=='line'||!shown(r)||r.pts.length<2)continue;
+    if(mode==='line'&&activeLine&&(r===activeLine||r.infra!==activeLine.infra))continue;
+    for(let i=0;i<r.pts.length-1;i++){const a=map.project(r.pts[i].ll),b=map.project(r.pts[i+1].ll),dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy;if(L2<16)continue;
+      const t=((c.x-a.x)*dx+(c.y-a.y)*dy)/L2;if(t<=.02||t>=.98)continue;const d=Math.hypot(a.x+t*dx-c.x,a.y+t*dy-c.y);
+      if(d<=SNAP_PX&&d*m<=SNAP_M&&(!best||d<best.d)){const A0=r.pts[i],B0=r.pts[i+1];
+        best={t:'seg',r,i,d,m:d*m,ll:[A0.ll[0]+(B0.ll[0]-A0.ll[0])*t,A0.ll[1]+(B0.ll[1]-A0.ll[1])*t],xy:[A0.xy[0]+(B0.xy[0]-A0.xy[0])*t,A0.xy[1]+(B0.xy[1]-A0.xy[1])*t]}}}}
+  return best}
+async function insertOnSeg(o,quiet){const L=o.r,j=o.i+1,v={xy:o.xy.map(n=>+n.toFixed(3)),ll:o.ll.map(n=>+n.toFixed(8)),d:null,on:null,vid:uid()};
+  await shiftRefs(L.id,j,1);L.pts.splice(j,0,v);await saveRec(L);
+  if(!quiet){toast(`נוספה נקודה ${j+1} ב${L.name}`);cur=null;update();if(L.el!==AIR)askDepth(L,j)}return j}
+const tName=o=>o.t==='seg'?`${o.r.name} · בין נק׳ ${o.i+1}–${o.i+2}`:o.t==='rec'?o.r.name:o.t==='lv'?`${o.r.name} · נק׳ ${o.i+1}`:o.p.k==='mh'?(o.p.name?'ת.ב. '+o.p.name:'ת.ב. ללא מספר'):o.p.k==='pole'?('עמוד '+(o.p.name||'')).trim():o.p.k==='sign'?('תמרור '+(o.p.name||'')).trim():o.p.name;
+const tXY=o=>o.t==='seg'?o.xy:o.t==='rec'?o.r.xy:o.t==='lv'?o.r.pts[o.i].xy:[o.p.x,o.p.y];
 const isMh=o=>!!o&&((o.t==='pt'&&(o.p.k==='mh'||o.p.k==='mhtxt'))||(o.t==='rec'&&(typ(o.r)==='mh'||(typ(o.r)==='el'&&o.r.el==='קולטן')))||(o.t==='lv'&&(o.r.infra==='sewer'||o.r.infra==='drain')));
-function recOf(o){return o?(o.t==='rec'||o.t==='lv'?o.r:recByPt.get(o.p.id)):null}
+function recOf(o){return o?(o.t==='rec'||o.t==='lv'||o.t==='seg'?o.r:recByPt.get(o.p.id)):null}
 function update(){if(!P)return;const c=map.project(map.getCenter()),m=mpp();
   cand=targets().map(o=>{const s=map.project(o.ll),d=Math.hypot(s.x-c.x,s.y-c.y);return{...o,d,m:d*m}}).filter(o=>!moving&&vis.snap&&o.d<=SNAP_PX&&o.m<=SNAP_M).sort((a,b)=>a.d-b.d);
+  if(!cand.length&&!moving&&vis.snap&&(mode==='mh'||mode==='line')){const sg=segNear(c,m);if(sg)cand=[sg]}
   if(cur&&!cand.some(o=>o.ll===cur.ll&&o.t===cur.t))cur=null;if(!cur&&cand.length)cur=cand[0];
   const band=map.getSource('band'),c0=map.getCenter(),here=cur?cur.ll:[c0.lng,c0.lat];
   if(band&&moving)band.setData(fc([{type:'Feature',properties:{c:'#d1261b',a:1},geometry:{type:'LineString',coordinates:[moving.ll0,[c0.lng,c0.lat]]}}]));
@@ -672,14 +693,15 @@ function show(){const rc=recOf(cur);let kind,title,col='#16191c';
     $('#cross').classList.remove('snap');$('#cg').setAttribute('stroke','#d1261b');$('#pickT').textContent='שמור מיקום';$('#pickI').style.display='none';$('#moveBtn').hidden=false;$('#moveBtn').textContent='ביטול';return}
   $('#moveBtn').hidden=!(cur&&(cur.t==='rec'||cur.t==='lv'));$('#moveBtn').textContent='✥ הזז';
   if(!cur){kind=vis.snap?'מיקום חופשי':'מיקום חופשי · הצמדה כבויה';title=mode==='flow'?'נקודה חופשית':'אין שוחה מדודה כאן'}
-  else if(cur.t==='lv'){const d=cur.r.pts[cur.i].d;kind='נקודה בקו'+(d!=null?' · עומק '+Number(d).toFixed(2):'');title=tName(cur);col=colOf(cur.r)}
+  else if(cur.t==='lv'){const q=cur.r.pts[cur.i],d=q.d;kind='נקודה בקו'+(d!=null?' · עומק '+Number(d).toFixed(2):'')+(q.n?' · '+q.n+' תמונות':'');title=tName(cur);col=colOf(cur.r)}
+  else if(cur.t==='seg'){kind='על הקו';title=tName(cur);col=colOf(cur.r)}
   else if(cur.t==='rec'){kind='תיעוד קיים';title=cur.r.name;col=colOf(cur.r)}
   else{const p=cur.p;kind=p.k==='mh'?'שוחה מדודה':p.k==='mhtxt'?'שוחה · כיתוב בלבד':'נקודה מדודה';title=tName(cur)+(p.h&&p.k==='mh'?' · מכסה '+p.h:'');col=p.k==='mh'?'#d1261b':p.k==='mhtxt'?'#ec7a00':'#5d6b78'}
-  if(rc&&cur.t!=='lv'){kind='✓ תועד'+(typ(rc)==='mh'?(rc.d!=null?' · עומק '+Number(rc.d).toFixed(2):'')+' · '+(rc.n||0)+' תמונות':typ(rc)==='el'?' · '+rc.el:'')+(rc.infra?' · '+IC[rc.infra][1]:'');col=colOf(rc)}
+  if(rc&&cur.t!=='lv'&&cur.t!=='seg'){kind='✓ תועד'+(typ(rc)==='mh'?(rc.d!=null?' · עומק '+Number(rc.d).toFixed(2):'')+' · '+(rc.n||0)+' תמונות':typ(rc)==='el'?' · '+rc.el:'')+(rc.infra?' · '+IC[rc.infra][1]:'');col=colOf(rc)}
   $('#kind').textContent=kind;$('#kind').style.color=col;$('#title').textContent=title;$('#cross').classList.toggle('snap',!!cur);$('#cg').setAttribute('stroke',cur?col:'#16191c');
   $('#coord').textContent=fmt(cur?tXY(cur):A(map.getCenter()));
-  let act;if(mode==='mh')act=rc?'פתח':'צלם';else if(mode==='el')act=rc&&cur.t!=='lv'&&(typ(rc)==='el'||(typ(rc)==='mh'&&sel.el.el==='שוחה'))?'פתח':'הוסף '+sel.el.el;else if(mode==='line')act=activeLine?'נקודה':'קו חדש';else act=flowFrom?'חבר לכאן':'נקודת מוצא';
-  $('#pickT').textContent=act;$('#pickI').style.display=mode==='mh'?'':'none';$('#pick').style.background=mode==='mh'&&rc?col:'';
+  let act;if(mode==='mh')act=cur&&cur.t==='seg'?'הוסף נקודה':cur&&cur.t==='lv'?'צלם':rc?'פתח':'צלם';else if(mode==='el')act=rc&&cur.t!=='lv'&&(typ(rc)==='el'||(typ(rc)==='mh'&&sel.el.el==='שוחה'))?'פתח':'הוסף '+sel.el.el;else if(mode==='line')act=activeLine?'נקודה':cur&&cur.t==='seg'?'הוסף נקודה':'קו חדש';else act=flowFrom?'חבר לכאן':'נקודת מוצא';
+  $('#pickT').textContent=act;$('#pickI').style.display=mode==='mh'&&!(cur&&cur.t==='seg')?'':'none';$('#pick').style.background=mode==='mh'&&rc?col:'';
   const lb=$('#lineBar');
   if(mode==='line'){lb.hidden=false;$('#olines').hidden=false;const ol=openLines();
     if(setHtml('#olines',ol.map(L=>{const on=L===activeLine,[, ,c,tx]=IC[L.infra];return`<button data-id="${L.id}" class="${on?'on':''}" style="${on?`background:${c};border-color:${c};color:${tx||'#fff'}`:`border-color:${c}`}"><i style="background:${on?(tx||'#fff'):c}"></i>${esc(L.name.replace(/^קו /,''))} · ${L.pts.length}</button>`}).join('')+'<button class="add" id="olAdd">+ קו חדש</button>'))
@@ -702,6 +724,8 @@ async function doMove(){const m=moving;moving=null;const c0=map.getCenter(),ll=[
     if(t==='flow')for(const e of[o.a,o.b])if(same(e.ref)){e.ll=ll;e.xy=xy;ch.add(o)}}
   for(const o of ch)await saveRec(o);cur=null;update();toast('המיקום עודכן'+(ch.size>1?` (+${ch.size-1} מחוברים)`:''))}
 $('#pick').addEventListener('click',async()=>{if(moving)return doMove();const rc=recOf(cur);
+  if(mode==='mh'&&cur&&cur.t==='seg')return insertOnSeg(cur);
+  if(mode==='mh'&&cur&&cur.t==='lv'){requestCompass();const L=cur.r;if(!L.seq){L.seq=nextSeq();await saveRec(L)}return openCam(L,cur.i)}
   if(mode==='mh'){requestCompass();if(rc)return openRec(rc);
     const ll=cur?cur.ll:[map.getCenter().lng,map.getCenter().lat],seq=nextSeq();
     const r={id:uid(),pid:P.id,type:'mh',seq,pt:cur&&cur.t==='pt'?cur.p.id:null,name:cur?tName(cur):'נקודה חופשית '+seq,xy:cur?tXY(cur):A({lng:ll[0],lat:ll[1]}),ll,infra:null,n:0,created:Date.now()};
@@ -714,6 +738,9 @@ $('#pick').addEventListener('click',async()=>{if(moving)return doMove();const rc
     const n=[...recs.values()].filter(r=>typ(r)==='el'&&r.el===e&&r.infra===k).length+1;
     const r={id:uid(),pid:P.id,type:'el',el:e,infra:k,seq:nextSeq(),pt:cur&&cur.t==='pt'&&(cur.p.k==='pole'||cur.p.k==='sign')?cur.p.id:null,on:cur?tName(cur):null,name:`${e} ${IC[k][1]} ${n}`,xy,ll,n:0,created:Date.now()};
     await saveRec(r);toast('נוסף: '+r.name);return}
+  if(mode==='line'&&!activeLine&&cur&&cur.t==='seg')return insertOnSeg(cur);
+  // drawing onto the middle of another line: that line gets a real point there, and the new point is tied to it
+  if(mode==='line'&&activeLine&&cur&&cur.t==='seg'){const j=await insertOnSeg(cur,true);cur={t:'lv',r:cur.r,i:j,ll:cur.r.pts[j].ll}}
   if(mode==='line'){if(!activeLine){pendingNew=true;return openPicker()}
     const L=activeLine;if(!L.seq)L.seq=nextSeq();const last=L.pts[L.pts.length-1];if(last&&last.ll[0]===ll[0]&&last.ll[1]===ll[1])return toast('הזז את הכוונת לנקודה הבאה');
     if(cur&&cur.t==='lv'&&cur.r!==L&&cur.r.pts.length===1&&!cur.r.open)return absorb(L,cur.r);
@@ -730,6 +757,7 @@ $('#pick').addEventListener('click',async()=>{if(moving)return doMove();const rc
 async function absorb(L,S){const v={...S.pts[0]};L.pts.push(v);const i=L.pts.length-1;if(i===0){L.xy=v.xy;L.ll=v.ll}L.open=true;await saveRec(L);
   for(const r of recs.values()){let ch=false;if(typ(r)==='flow'){for(const e of[r.a,r.b])if(e.ref&&e.ref.line===S.id){e.ref={line:L.id,i};e.name=`${L.name} · נק׳ ${i+1}`;ch=true}if(ch)r.name=`זרימת ${IC[r.infra][1]}: ${r.a.name} אל ${r.b.name}`}
     if(typ(r)==='line')for(const q of r.pts)if(q.ref&&q.ref.line===S.id){q.ref={line:L.id,i};ch=true}if(ch)await saveRec(r)}
+  for(const ph of await byIdx('photos','rid',S.id)){ph.rid=L.id;await put('photos',ph)}if(S.n)L.n=(L.n||0)+S.n;
   await del('records',S.id);recs.delete(S.id);markDirty(S.pid);drawRecs();update();
   if(v.d==null)askDepth(L,i);else toast(`חובר לנקודה הבודדת · עומק ${Number(v.d).toFixed(2)}`)}
 async function finishLine(){const r=activeLine;if(!r)return;
@@ -809,9 +837,9 @@ let cRaf=0;function compassUi(){if(cRaf)return;cRaf=requestAnimationFrame(()=>{c
   const d=heading>180?heading-360:heading;s.textContent=ok?'↑ צפון – אפשר לצלם':`סובב ${Math.abs(Math.round(d))}° ${d>0?'שמאלה':'ימינה'}`})}
 
 /* ---------- camera ---------- */
-let camRec=null,stream=null,camFirst=null;
+let camRec=null,stream=null,camFirst=null,camV=null;   // camV: id of the line point being photographed
 const infBtns=(sel,first)=>{const L=first&&IC[first]?[IC[first],...INFRA.filter(i=>i[0]!==first)]:INFRA;return L.map(([k,l,c,tx])=>`<button data-k="${k}" class="${sel===k?'on':''}" style="${sel===k?`background:${c};border-color:${STRIPE[k]||c};color:${tx||'#fff'}`:''}"><i style="background:${swatch(k)}"></i>${l}</button>`).join('')};
-async function openCam(r){camRec=r;screen('cam');$('#camName').textContent=r.name;camFirst=LS.get('lastInf');$('#camInf').innerHTML=infBtns(r.infra,camFirst);$('#camInf').scrollLeft=0;$('#camInf').hidden=typ(r)!=='mh';$('#strip').innerHTML='';$('#camErr').classList.remove('on');compassUi();
+async function openCam(r,vi){camRec=r;camV=vi!=null?vidOf(r,vi):null;screen('cam');$('#camName').textContent=vi!=null?`${r.name} · נק׳ ${vi+1}`:r.name;camFirst=LS.get('lastInf');$('#camInf').innerHTML=infBtns(r.infra,camFirst);$('#camInf').scrollLeft=0;$('#camInf').hidden=typ(r)!=='mh';$('#strip').innerHTML='';$('#camErr').classList.remove('on');compassUi();
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}}});const v=$('#video');v.srcObject=stream;await v.play()}
   catch(e){$('#camErrT').textContent='אין גישה למצלמה בתוך האפליקציה';$('#camErr').classList.add('on')}}
 function closeCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#video').srcObject=null}
@@ -823,15 +851,20 @@ async function saveRec(r){r.updated=Date.now();await put('records',r);recs.set(r
 // photo numbers per manhole never repeat (file names in Dropbox are built from them)
 async function nextNo(r){const ex=await byIdx('photos','rid',r.id),fresh=await get('records',r.id),m=recs.get(r.id);
   const n=Math.max(r.maxNo||0,fresh&&fresh.maxNo||0,m&&m.maxNo||0,...ex.map(x=>x.no||0))+1;r.maxNo=n;if(m)m.maxNo=n;if(fresh){fresh.maxNo=n;await put('records',fresh)}return n}
-async function addPhoto(enc,src){const no=await nextNo(camRec);const ph={id:uid(),rid:camRec.id,no,blob:enc.blob,thumb:enc.thumb,hd:heading==null?null:Math.round(heading),north:northOk(),src,ts:Date.now()};
-  await put('photos',ph);await put('queue',{id:ph.id});pending++;camRec.n=(camRec.n||0)+1;if(!camRec.cover)camRec.cover=enc.thumb;await saveRec(camRec);
+async function addPhoto(enc,src){const no=await nextNo(camRec);const ph={id:uid(),rid:camRec.id,no,vid:camV||undefined,blob:enc.blob,thumb:enc.thumb,hd:heading==null?null:Math.round(heading),north:northOk(),src,ts:Date.now()};
+  await put('photos',ph);await put('queue',{id:ph.id});pending++;camRec.n=(camRec.n||0)+1;if(camV){const q=camRec.pts.find(p=>p.vid===camV);if(q)q.n=(q.n||0)+1}if(!camRec.cover)camRec.cover=enc.thumb;await saveRec(camRec);
   const im=new Image();im.src=URL.createObjectURL(enc.thumb);$('#strip').prepend(im);while($('#strip').children.length>3)$('#strip').lastChild.remove();
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
 $('#shoot').addEventListener('click',async()=>{const v=$('#video');if(!v.videoWidth)return toast('המצלמה עוד לא מוכנה');const f=$('#flash');f.style.transition='none';f.style.opacity=.85;requestAnimationFrame(()=>{f.style.transition='';f.style.opacity=0});
   if(navigator.vibrate)navigator.vibrate(30);await addPhoto(await encode(v,v.videoWidth,v.videoHeight),'live')});
 $('#useNat').onclick=()=>$('#native').click();
+// photos chosen from the phone's library go through the same shrink, numbering and Dropbox upload as camera shots
+$('#libBtn').onclick=$('#useLib').onclick=()=>$('#lib').click();
+$('#lib').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!camRec)return;toast(fs.length>1?`מוסיף ${fs.length} תמונות…`:'מוסיף תמונה…');let ok=0;
+  for(const f of fs){try{const url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();await addPhoto(await encode(im,im.naturalWidth,im.naturalHeight),'library');URL.revokeObjectURL(url);ok++}catch(err){console.error(err)}}
+  toast(ok===fs.length?`נוספו ${ok} תמונות`:`נוספו ${ok} מתוך ${fs.length} – חלק מהקבצים לא נפתחו`)});
 $('#native').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();await addPhoto(await encode(im,im.naturalWidth,im.naturalHeight),'native');URL.revokeObjectURL(url)});
-async function finishCam(){closeCam();const r=camRec;if(r&&!recs.has(r.id)&&r.infra)await saveRec(r);screen('mapv');map.resize();
+async function finishCam(){closeCam();const r=camRec;camV=null;if(r&&!recs.has(r.id)&&r.infra)await saveRec(r);screen('mapv');map.resize();
   if(r&&recs.has(r.id))toast(`נשמר: ${r.name} · ${r.n||0} תמונות`);camRec=null;update()}
 $('#done').onclick=finishCam;$('#camX').onclick=finishCam;
 
@@ -845,16 +878,18 @@ function lineLen(r){let s=0;for(let i=1;i<r.pts.length;i++)s+=Math.hypot(r.pts[i
 async function openRec(r){openR=r;urls.forEach(URL.revokeObjectURL);urls=[];$('#rName').textContent=r.name;const t=typ(r);
   const when=new Date(r.created).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
   $('#rSub').innerHTML=t==='line'?`${when} · ${r.pts.length} נקודות · ${lineLen(r).toFixed(1)} מ׳`:t==='flow'?`${when} · ${Math.hypot(r.b.xy[0]-r.a.xy[0],r.b.xy[1]-r.a.xy[1]).toFixed(1)} מ׳`:`${when} · <span class="ltr">${fmt(r.xy)}</span>`+(t==='el'&&r.on?` · על ${esc(r.on)}`:'');
-  $('#rInf').hidden=t!=='mh';$('#rGrid').hidden=t==='line'||t==='flow';$('#rMore').hidden=t==='line'||t==='flow';$('#rMore').textContent=t==='el'?'צלם':'צלם עוד';$('#rCont').hidden=t!=='line';$('#rRev').hidden=t!=='flow';
-  $('#rExtra').innerHTML=t==='line'?r.pts.map((p,i)=>`<div class="prow"><b>${i+1}. ${esc(p.on||'נקודה')}${p.ref&&p.ref.line?' · הסתעפות':''}</b><button data-dep="${i}">${p.d!=null?Number(p.d).toFixed(2)+' מ׳':'+ עומק'}</button><button data-x="${i}" aria-label="מחק נקודה">✕</button></div>`).join('')
+  $('#rInf').hidden=t!=='mh';$('#rGrid').hidden=t==='flow';$('#rMore').hidden=t==='line'||t==='flow';$('#rMore').textContent=t==='el'?'צלם':'צלם עוד';$('#rCont').hidden=t!=='line';$('#rRev').hidden=t!=='flow';
+  $('#rExtra').innerHTML=t==='line'?r.pts.map((p,i)=>`<div class="prow"><b>${i+1}. ${esc(p.on||'נקודה')}${p.ref&&p.ref.line?' · הסתעפות':''}</b><button data-cam="${i}" aria-label="צלם נקודה">📷${p.n?' '+p.n:''}</button><button data-dep="${i}">${p.d!=null?Number(p.d).toFixed(2)+' מ׳':'+ עומק'}</button><button data-x="${i}" aria-label="מחק נקודה">✕</button></div>`).join('')
     :t==='flow'?`<div class="prow"><b>מוצא: ${esc(r.a.name)}</b></div><div class="prow"><b>יעד: ${esc(r.b.name)}</b></div>`
     :t==='mh'?`<div class="prow"><b>עומק תחתית</b><button data-mdep="1">${r.d!=null?Number(r.d).toFixed(2)+' מ׳':'+ עומק'}</button></div>`:'';
   byIdx('photos','rid',r.id).then(a=>{const up=a.filter(x=>x.up).length;if(a.length&&openR===r)$('#rSub').insertAdjacentHTML('beforeend',` · ${up===a.length?'☁ ✓ בדרופבוקס':`☁ ${up}/${a.length} בדרופבוקס`}`)});
   $('#rInf').innerHTML=infBtns(r.infra);const ph=(await byIdx('photos','rid',r.id)).sort((a,b)=>a.ts-b.ts);
-  $('#rGrid').innerHTML=ph.length?ph.map(p=>{const u=URL.createObjectURL(p.thumb);urls.push(u);return`<figure data-id="${p.id}"><img src="${u}" alt="">${arrow(p.hd,p.north)}</figure>`}).join(''):'<div class="empty">אין תמונות</div>';
+  const cap=p=>{if(!p.vid||!r.pts)return'';const i=r.pts.findIndex(q=>q.vid===p.vid);return`<figcaption>${i<0?'נמחקה':'נק׳ '+(i+1)}</figcaption>`};
+  $('#rGrid').innerHTML=ph.length?ph.map(p=>{const u=URL.createObjectURL(p.thumb);urls.push(u);return`<figure data-id="${p.id}"><img src="${u}" alt="">${arrow(p.hd,p.north)}${cap(p)}</figure>`}).join(''):t==='line'?'<div class="empty">אין תמונות · 📷 ליד נקודה כדי לצלם אותה</div>':'<div class="empty">אין תמונות</div>';
   $('#rDel').classList.remove('arm');$('#rDel').textContent='מחק '+TYPEN[t];sheet('listS',false);sheet('recS',true)}
-$('#rExtra').addEventListener('click',async e=>{if(e.target.closest('[data-mdep]'))return askDepth(openR,null);const d=e.target.closest('[data-dep]'),x=e.target.closest('[data-x]');if(d)return askDepth(openR,+d.dataset.dep);
-  if(x){if(openR.pts.length<=2)return toast('בקו חייבות להיות 2 נקודות – אפשר למחוק את כל הקו');openR.pts.splice(+x.dataset.x,1);openR.xy=openR.pts[0].xy;openR.ll=openR.pts[0].ll;await saveRec(openR);openRec(openR)}});
+$('#rExtra').addEventListener('click',async e=>{if(e.target.closest('[data-mdep]'))return askDepth(openR,null);
+  const cm=e.target.closest('[data-cam]');if(cm){const L=openR;requestCompass();sheet('recS',false);if(!L.seq){L.seq=nextSeq();await saveRec(L)}return openCam(L,+cm.dataset.cam)}const d=e.target.closest('[data-dep]'),x=e.target.closest('[data-x]');if(d)return askDepth(openR,+d.dataset.dep);
+  if(x){if(openR.pts.length<=2)return toast('בקו חייבות להיות 2 נקודות – אפשר למחוק את כל הקו');const xi=+x.dataset.x;await shiftRefs(openR.id,xi+1,-1,xi);openR.pts.splice(xi,1);openR.xy=openR.pts[0].xy;openR.ll=openR.pts[0].ll;await saveRec(openR);openRec(openR)}});
 $('#rCont').onclick=async()=>{const r=openR;sheet('recS',false);if(mode!=='line')await setMode('line');dropEmpty();r.open=true;await saveRec(r);setActive(r);map.flyTo({center:r.pts[r.pts.length-1].ll,zoom:Math.max(map.getZoom(),20)});update();toast('המשך את הקו מהנקודה האחרונה')};
 $('#rRev').onclick=async()=>{const r=openR;[r.a,r.b]=[r.b,r.a];r.xy=r.a.xy;r.ll=r.a.ll;r.name=`זרימת ${IC[r.infra][1]}: ${r.a.name} אל ${r.b.name}`;await saveRec(r);openRec(r)};
 $('#rInf').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;openR.infra=openR.infra===b.dataset.k?null:b.dataset.k;if(openR.infra)LS.set('lastInf',openR.infra);$('#rInf').innerHTML=infBtns(openR.infra);await saveRec(openR)});
@@ -865,7 +900,7 @@ $('#rGrid').addEventListener('click',async e=>{const f=e.target.closest('figure'
   if(!vPh.blob&&vPh.path){const want=vPh.id;dbxRpc('files/get_temporary_link',{path:vPh.path}).then(j=>{if(vPh&&vPh.id===want)$('#vImg').src=j.link}).catch(()=>toast('צריך אינטרנט כדי לראות את התמונה המלאה'))}
   $('#vInfo').textContent=new Date(vPh.ts).toLocaleTimeString('he-IL',{timeStyle:'short'})+(vPh.hd!=null?` · כיוון ${vPh.hd}°${vPh.north?' (צפון ✓)':''}`:'');$('#vdel').classList.remove('arm');$('#vdel').textContent='מחק תמונה';screen('viewer')});
 $('#vX').onclick=()=>{screen('mapv');map.resize()};
-$('#vdel').onclick=()=>arm($('#vdel'),'בטוח?',async()=>{dbxDel(vPh.path);await del('queue',vPh.id);await del('photos',vPh.id);openR.n=Math.max(0,(openR.n||1)-1);const rest=await byIdx('photos','rid',openR.id);rest.sort((a,b)=>a.ts-b.ts);openR.cover=rest[0]?rest[0].thumb:null;await saveRec(openR);screen('mapv');openRec(openR)});
+$('#vdel').onclick=()=>arm($('#vdel'),'בטוח?',async()=>{dbxDel(vPh.path);await del('queue',vPh.id);await del('photos',vPh.id);openR.n=Math.max(0,(openR.n||1)-1);if(vPh.vid&&openR.pts){const q=openR.pts.find(p=>p.vid===vPh.vid);if(q)q.n=Math.max(0,(q.n||1)-1)}const rest=await byIdx('photos','rid',openR.id);rest.sort((a,b)=>a.ts-b.ts);openR.cover=rest[0]?rest[0].thumb:null;await saveRec(openR);screen('mapv');openRec(openR)});
 // list
 $('#bList').onclick=()=>{const rs=[...recs.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));urls.forEach(URL.revokeObjectURL);urls=[];
   $('#lBody').innerHTML=rs.length?rs.map(r=>{const t=typ(r);let im=`<span class="ph" style="${t!=='mh'?`background:${colOf(r)};opacity:.85`:''}"></span>`;if(r.cover){const u=URL.createObjectURL(r.cover);urls.push(u);im=`<img src="${u}" alt="">`}
@@ -917,10 +952,11 @@ async function writeJson(pid){const p=await get('projects',pid);if(!p)return;con
       vertices:t==='line'?r.pts.map(v=>({itm:itm(v.xy),depth:v.d,on:v.on||null,branch_of:v.ref&&v.ref.line?(recs.get(v.ref.line)||{}).name||v.ref.line:null})):undefined,
       from:t==='flow'?{name:r.a.name,itm:itm(r.a.xy)}:undefined,to:t==='flow'?{name:r.b.name,itm:itm(r.b.xy)}:undefined,
       created:new Date(r.created).toISOString(),updated:new Date(r.updated||r.created).toISOString(),details:r.details||null,
-      photos:ph.map(x=>({file:x.path?x.path.split('/').pop():null,uploaded:!!x.up,heading_true_north:x.hd,north_up:!!x.north,taken:new Date(x.ts).toISOString()}))})}
+      photos:ph.map(x=>({point:x.vid&&r.pts?(r.pts.findIndex(q=>q.vid===x.vid)+1||null):undefined,file:x.path?x.path.split('/').pop():null,uploaded:!!x.up,heading_true_north:x.hd,north_up:!!x.north,taken:new Date(x.ts).toISOString()}))})}
   const j={app:'שוחות',version:1,project:{name:p.name,plan:p.plan||null,dwg:p.file||null},updated:new Date().toISOString(),records:out};
   await dbxPut(`${await projFolder(p)}/שוחות.json`,new Blob([JSON.stringify(j,null,1)],{type:'application/json'}))}
-const photoPath=(folder,r,ph)=>`${folder}/תמונות/${String(r.seq||0).padStart(3,'0')} ${safe(r.name)}_${ph.no||1}.jpg`;
+const photoPath=(folder,r,ph)=>{let nm=r.name;if(ph.vid&&r.pts){const i=r.pts.findIndex(q=>q.vid===ph.vid);nm+=i<0?' נקודה שנמחקה':` נק׳ ${i+1}`}
+  return`${folder}/תמונות/${String(r.seq||0).padStart(3,'0')} ${safe(nm)}_${ph.no||1}.jpg`};
 // one-time: give photos uploaded before numbering a unique name (only a rename, the file itself is untouched)
 async function renameOld(){const ps=await all('photos');let skip=false;for(const ph of ps){if(!ph.up||!ph.path)continue;const r=await get('records',ph.rid);if(!r)continue;if(!r.seq){skip=true;continue}const p=await get('projects',r.pid);if(!p)continue;
     const to=photoPath(await projFolder(p),r,ph);if(ph.path.split('/').pop()===to.split('/').pop())continue;
