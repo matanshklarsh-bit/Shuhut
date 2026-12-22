@@ -172,7 +172,8 @@ header h1 small{display:block;font-size:12px;font-weight:500;color:var(--mute)}
 .dbx .arm{background:var(--red)!important;color:#fff!important}
 [hidden]{display:none!important}
 #exS .inf button{flex:1;justify-content:center}#exS .inf button.on{background:var(--ink);border-color:var(--ink);color:#fff}.exck{display:flex;align-items:center;gap:10px;padding:12px 2px 0;font-size:15px}.exck input{width:20px;height:20px;accent-color:var(--blue)}
-.bgr{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px}.bgr input{width:20px;height:20px;accent-color:var(--blue);flex:none}.bgr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bgr button{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:34px;padding:0 10px;font:600 13px Heebo;cursor:pointer}.bgr button.arm{background:var(--red);color:#fff}
+.bgr{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px}.bgr input{width:20px;height:20px;accent-color:var(--blue);flex:none}
+.fullchk{display:flex!important;align-items:center;gap:8px;font-size:13px!important;color:var(--mute);padding:8px 2px!important;cursor:pointer}.fullchk input{width:20px;height:20px;accent-color:var(--blue);flex:none}.bgr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bgr button{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:34px;padding:0 10px;font:600 13px Heebo;cursor:pointer}.bgr button.arm{background:var(--red);color:#fff}
 #linkIn{width:100%;font:16px Heebo,sans-serif;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);direction:ltr}
 .brw{background:#fff4d6;color:#6b4a00;border-bottom:1px solid #f0d58a;padding:8px 12px;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center;z-index:5}
 .brw span{flex:1}.brw button{border:0;background:none;font-size:20px;color:#6b4a00;width:36px;height:36px;cursor:pointer}
@@ -190,6 +191,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
   <header><h1>שוחות<small>תיעוד שוחות על גבי מדידה</small></h1></header>
   <main>
     <div style="display:flex;gap:8px"><label class="big" for="dwgIn" style="flex:1"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>טעינת קובץ</label><button class="big" id="pasteBtn" style="flex:1;background:#0061FE">הדבק קישור מדרופבוקס</button></div>
+    <label class="fullchk"><input type="checkbox" class="dwgFull"> טעינה מלאה – בלי לסנן כלום (לסקיצה שכבר ניקית)</label>
     <button class="big" id="newBlank" style="width:100%;margin-top:8px;background:#fff;color:var(--ink);border:1px solid var(--line)">+ פרויקט חדש בלי רקע</button>
     <input type="file" id="dwgIn" multiple accept=".dwg,.png,.jpg,.jpeg,.tif,.tiff,.pgw,.jgw,.tfw,.wld,application/acad,application/octet-stream,image/*" hidden>
     <p class="hint" style="margin-top:8px">DWG של מדידה, או תמונה מעוגנת (למשל ייצוא מ-GovMap: התמונה יחד עם קובץ ה-pgw/jgw, או GeoTIFF). פרויקט בלי רקע נפתח לפי המיקום שלך על מפת רחובות, ואפשר להוסיף לו תצ״א מעוגנת אחר כך.</p>
@@ -249,6 +251,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
       <div id="dwgBox" hidden><label><input type="checkbox" data-k="dwg" checked><span class="dot" style="border:2px solid #55595e;border-radius:3px"></span>מפת רקע (DWG)</label><div id="dwgList"></div></div>
       <label><input type="checkbox" data-k="lbl" checked><span class="dot" style="border:2px solid var(--mute)"></span>כיתובים</label>
       <input type="file" id="dwgAdd" accept=".dwg" hidden>
+      <div style="padding:0 12px 6px"><label class="fullchk"><input type="checkbox" class="dwgFull"> טעינה מלאה – בלי לסנן כלום (לסקיצה שכבר ניקית)</label></div>
       <input type="file" id="bgIn" multiple accept=".png,.jpg,.jpeg,.tif,.tiff,.pgw,.jgw,.tfw,.wld,image/*,application/octet-stream" hidden>
     </div>
     <div id="card">
@@ -360,7 +363,7 @@ function aciHex(i){if(!(i>=1&&i<=255))return null;const F={1:'#ff0000',2:'#ffff0
   if(i>=250){const g=[51,91,132,173,214,255][i-250];return'#'+g.toString(16).padStart(2,'0').repeat(3)}
   const h=Math.floor((i-10)/10)*15,j=(i-10)%10,v=[1,.8,.6,.5,.3][j>>1],sat=j&1?.5:1;
   const f=n=>{const k=(n+h/60)%6;return v*(1-sat*Math.max(0,Math.min(k,4-k,1)))};return'#'+[f(5),f(3),f(1)].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('')}
-function convertDb(dbx,fname){
+function convertDb(dbx,fname,opt={}){
   proj4.defs('EPSG:2039',ITMDEF);
   const tw=(x,y)=>{const r=proj4('EPSG:2039','EPSG:4326',[x,y]);return[+r[0].toFixed(8),+r[1].toFixed(8)]};
   const lines=[],pts=[];let plan='';
@@ -373,22 +376,39 @@ function convertDb(dbx,fname){
       for(let i=a+1;i<b;i++){const d=Math.abs((c[i][0]-ax)*dy-(c[i][1]-ay)*dx)/L;if(d>m){m=d;mi=i}}
       if(m>tol){keep[mi]=1;st.push([a,mi],[mi,b])}}
     return c.filter((_,i)=>keep[i])};
-  // garbage values from a damaged file are skipped
-  const arcP=(cx,cy,r,a0,a1)=>{if(![cx,cy,r,a0,a1].every(Number.isFinite)||Math.abs(a1-a0)>20)return [];if(a1<a0)a1+=2*Math.PI;const n=Math.min(200,Math.max(4,Math.ceil((a1-a0)/0.12)));return Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]})};
-  for(const e of dbx.entities||[]){
+  // garbage values from a damaged file are skipped; arcs are split for a 2 cm chord error, so small symbols need few points
+  const arcP=(cx,cy,r,a0,a1)=>{if(![cx,cy,r,a0,a1].every(Number.isFinite)||Math.abs(a1-a0)>20)return [];if(a1<a0)a1+=2*Math.PI;const st=r>.02?2*Math.acos(Math.max(-1,1-.02/r)):1,n=Math.min(200,Math.max(6,Math.ceil((a1-a0)/Math.min(.12*4,st))));return Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]})};
+  // geometry of one entity as polylines in its own coordinates
+  const shapes=e=>{
     if(e.type==='LWPOLYLINE'&&e.vertices?.length){const v=e.vertices,out=[],closed=e.flag&1,n=v.length;
       for(let i=0;i<n;i++){const a=v[i],b=v[(i+1)%n];out.push([a.x,a.y]);if(i==n-1&&!closed)break;
         if(a.bulge){const th=4*Math.atan(a.bulge),d=Math.hypot(b.x-a.x,b.y-a.y);if(d<1e-6)continue;const r=d/(2*Math.sin(th/2)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,h=r*Math.cos(th/2),ux=-(b.y-a.y)/d,uy=(b.x-a.x)/d,cx=mx+h*ux,cy=my+h*uy;
           const a0=Math.atan2(a.y-cy,a.x-cx);let da=Math.atan2(b.y-cy,b.x-cx)-a0;if(th>0){while(da<0)da+=2*Math.PI}else{while(da>0)da-=2*Math.PI}
           for(let k=1;k<20;k++){const t=a0+da*k/20;out.push([cx+Math.abs(r)*Math.cos(t),cy+Math.abs(r)*Math.sin(t)])}}}
-      if(closed)out.push(out[0]);lines.push({l:e.layer,col:colOf(e),c:out})}
-    // 2D/3D polylines (surveyors draw curbs, contours and edges with them) and splines, thinned to 3 cm so big maps stay light
-    else if(/^POLYLINE/.test(e.type)&&e.vertices?.length>1){const c=e.vertices.filter(v=>!(v.flag&16)&&Number.isFinite(v.x)&&Number.isFinite(v.y)).map(v=>[v.x,v.y]);if(e.flag&1&&c.length>2)c.push(c[0]);if(c.length>1)lines.push({l:e.layer,col:colOf(e),c:thin(c)})}
-    else if(e.type==='SPLINE'){const q=(e.fitPoints?.length>1?e.fitPoints:e.controlPoints)||[];if(q.length>1)lines.push({l:e.layer,col:colOf(e),c:q.map(v=>[v.x,v.y])})}
-    else if(e.type==='LINE'&&e.startPoint)lines.push({l:e.layer,col:colOf(e),c:[[e.startPoint.x,e.startPoint.y],[e.endPoint.x,e.endPoint.y]]});
-    else if(e.type==='ARC')lines.push({l:e.layer,col:colOf(e),c:arcP(e.center.x,e.center.y,e.radius,e.startAngle,e.endAngle)});
-    else if(e.type==='CIRCLE')lines.push({l:e.layer,col:colOf(e),c:arcP(e.center.x,e.center.y,e.radius,0,2*Math.PI)});
-    else if(e.type==='INSERT'){const a={};for(const t of e.attribs||[])a[t.tag]=fixTxt(t.text?.text);
+      if(closed)out.push(out[0]);return[out]}
+    // 2D/3D polylines (surveyors draw curbs, contours and edges with them)
+    if(/^POLYLINE/.test(e.type)&&e.vertices?.length>1){const c=e.vertices.filter(v=>!(v.flag&16)&&Number.isFinite(v.x)&&Number.isFinite(v.y)).map(v=>[v.x,v.y]);if(e.flag&1&&c.length>2)c.push(c[0]);return c.length>1?[c]:[]}
+    if(e.type==='SPLINE'){const q=(e.fitPoints?.length>1?e.fitPoints:e.controlPoints)||[];return q.length>1?[q.map(v=>[v.x,v.y])]:[]}
+    if(e.type==='LINE'&&e.startPoint)return[[[e.startPoint.x,e.startPoint.y],[e.endPoint.x,e.endPoint.y]]];
+    if(e.type==='ARC')return[arcP(e.center.x,e.center.y,e.radius,e.startAngle,e.endAngle)];
+    if(e.type==='CIRCLE')return[arcP(e.center.x,e.center.y,e.radius,0,2*Math.PI)];
+    return[]};
+  const txtOf=e=>{let t=typeof e.text==='string'?e.text:e.text?.text;if(!t)return'';if(e.type==='MTEXT')t=t.replace(/\\P/g,' ').replace(/\\[A-Za-z][^;\\]*;/g,'').replace(/[{}]/g,'');return fixTxt(t).trim()};
+  const txtPos=e=>e.insertionPoint||e.startPoint||e.text?.startPoint;
+  // full load ("nothing filtered", for sketches): block symbols are drawn, every text is kept, nothing is thinned
+  const full=!!opt.full,blocks={};if(full)for(const B of dbx.tables?.BLOCK_RECORD?.entries||[])blocks[B.name]=B;
+  const addTxt=(t,x,y,lay)=>{if(t&&Number.isFinite(x)&&Number.isFinite(y))pts.push({k:'txt',code:lay,name:t,h:'',x:+x.toFixed(3),y:+y.toFixed(3),ll:tw(x,y)})};
+  const emit=(e,T,lay,depth)=>{const L=e.layer&&e.layer!=='0'?e.layer:lay;
+    if(e.type==='INSERT'){const B=blocks[e.name];if(!B||depth>4)return;const p=e.insertionPoint||{x:0,y:0},bp=B.basePoint||{x:0,y:0},sx=e.xScale||1,sy=e.yScale||1,r=e.rotation||0,co=Math.cos(r),si=Math.sin(r);
+      const T2=([x,y])=>{const u=sx*(x-bp.x),v=sy*(y-bp.y);return T([p.x+co*u-si*v,p.y+si*u+co*v])};
+      for(const s of B.entities||[]){if(s.type==='ATTDEF')continue;emit(s,T2,L,depth+1)}return}
+    if(e.type==='TEXT'||e.type==='MTEXT'){const q=txtPos(e);if(q){const[x,y]=T([q.x,q.y]);addTxt(txtOf(e),x,y,L)}return}
+    for(const c of shapes(e))if(c.length>1)lines.push({l:L,col:colOf({...e,layer:L}),c:thin(c.map(T),.01)})};
+  const I=v=>v;
+  for(const e of dbx.entities||[]){
+    if(e.type!=='INSERT'){if(full)emit(e,I,e.layer,0);else for(const c of shapes(e))if(c.length>1)lines.push({l:e.layer,col:colOf(e),c:thin(c)});continue}
+    if(full){emit(e,I,e.layer,0);for(const t of e.attribs||[])if(!(t.flags&1)&&!/^(NAME|MARK|HEIGHT)$/.test(t.tag)){const q=t.text?.startPoint;if(q)addTxt(fixTxt(t.text?.text||'').trim(),q.x,q.y,e.layer)}}
+    {const a={};for(const t of e.attribs||[])a[t.tag]=fixTxt(t.text?.text);
       if(a.PLAN_NUM)plan=a.PLAN_NUM;if(e.name==='HEB_SURVEY'||e.name==='VER'||/1210$/.test(e.name))continue;
       const p=e.insertionPoint;if(!p)continue;let k='lbl';const name=a.NAME||a.MARK||'',h=a.HEIGHT||'',code=e.name.replace(/_[A-Z]$/,'');   // some surveyors add _E/_P/_S/_A to the MAPI code
       // manholes: M48xx sewer, M49xx drainage, M5220 כוך, M4001 גוב/תא, M5111 gas underground chamber
@@ -415,22 +435,23 @@ async function needProj4(){if(!window.proj4)await loadScript(PROJ4);proj4.defs('
 const st=t=>{$('#imp').textContent=t||'';if(t&&$('#mapv').classList.contains('on'))toast(t,/^שגיאה|^זו |^לא /.test(t)?6000:2500)};   // inside a project the home-screen status line is hidden: show it as a toast
 // The stock converter also converts every block definition and embedded OLE object; a surveyor's DWG with many blocks
 // (22 MB, 1.1 GB of JS objects) kills the page on a phone. We only need model space, so load a patched copy that skips the rest.
-let dwgMod=null;
-async function dwgModule(){if(dwgMod)return dwgMod;
+const dwgMods={};
+// full: keep block definitions (needed to draw block symbols when nothing may be filtered)
+async function dwgModule(full){const key=full?'full':'lite';if(dwgMods[key])return dwgMods[key];
   try{let src=await (await fetch(LIBDWG+'dist/libredwg-web.js')).text();const n0=src.length;
-    src=src.replace('    if (block.name) {\n      commonAttrs.name = block.name;\n    }\n','    if (block.name) {\n      commonAttrs.name = block.name;\n    }\n    if (!isModelSpace(commonAttrs.name)) return { ...commonAttrs, entities: [] };\n')
+    if(!full)src=src.replace('    if (block.name) {\n      commonAttrs.name = block.name;\n    }\n','    if (block.name) {\n      commonAttrs.name = block.name;\n    }\n    if (!isModelSpace(commonAttrs.name)) return { ...commonAttrs, entities: [] };\n')
       .replace('return this.convertOle2Frame(entity_tio, commonAttrs);','return void 0;')
       // damaged files: skip an entity that fails instead of aborting, and never build absurdly long arrays from a corrupt count
       .replace('  convert(object_ptr) {\n','  convert(object_ptr) {\n    try { return this._convert(object_ptr); } catch (e) { return void 0; }\n  }\n  _convert(object_ptr) {\n')
       .replace(/(\n  dwg_ptr_to_[a-z0-9_]+_array\(ptr, size\) \{\n)/g,'$1    if (!(size >= 0 && size <= 1e6)) return [];\n')
       .replace('const attrib_ptr_array = libredwg.dwg_entity_insert_get_attribs(entity);','let _no; try { _no = libredwg.dwg_dynapi_entity_data(entity, "num_owned"); } catch (e) {}\n    const attrib_ptr_array = typeof _no === "number" && (_no < 0 || _no > 5000) ? [] : libredwg.dwg_entity_insert_get_attribs(entity);').replaceAll('"../wasm/libredwg-web.js"',JSON.stringify(LIBDWG+'wasm/libredwg-web.js'));
-    if(!src.includes('isModelSpace(commonAttrs.name)) return'))throw new Error('patch');
-    const u=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));dwgMod=await import(u);return dwgMod}
-  catch(e){console.warn('DWG lite loader failed, using stock',e);return dwgMod=await import(LIBDWG+'dist/libredwg-web.js')}}
-async function readDwg(buf,name){st('טוען את מנוע ה-DWG… (בפעם הראשונה צריך אינטרנט)');
-  const mod=await dwgModule();await needProj4();const lib=await mod.LibreDwg.create(LIBDWG+'wasm');st('קורא את '+name+'…');
+    if(!full&&!src.includes('isModelSpace(commonAttrs.name)) return'))throw new Error('patch');
+    const u=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));return dwgMods[key]=await import(u)}
+  catch(e){console.warn('DWG patched loader failed, using stock',e);return dwgMods[key]=await import(LIBDWG+'dist/libredwg-web.js')}}
+async function readDwg(buf,name){const full=LS.get('dwgFull')==='1';st('טוען את מנוע ה-DWG… (בפעם הראשונה צריך אינטרנט)');
+  const mod=await dwgModule(full);await needProj4();const lib=await mod.LibreDwg.create(LIBDWG+'wasm');st('קורא את '+name+'…');
   const dwg=lib.dwg_read_data(buf,mod.Dwg_File_Type.DWG);if(!dwg)throw new Error('הקובץ לא נקרא');
-  const d=lib.convert(dwg);lib.dwg_free(dwg);return convertDb(d,name)}
+  const d=lib.convert(dwg);lib.dwg_free(dwg);return convertDb(d,name,{full})}
 async function importDwgBuffer(buf,name){const p=await readDwg(buf,name);await put('projects',p);st('');
   toast('נטען: '+p.name+' · '+p.pts.filter(x=>x.k==='mh').length+' שוחות מדודות');await home();openProject(p.id)}
 // world file: x = A*col + B*row + C ; y = D*col + E*row + F  (C,F = centre of the top-left pixel)
@@ -500,6 +521,8 @@ function showFolder(url,name,fs){const imgs=fs.filter(f=>IMG.test(f.name)),items
   $('#fldL').onclick=async e=>{const r=e.target.closest('[data-i]');if(!r)return;const it=items[+r.dataset.i];sheet('fldS',false);
     try{const got=[];for(const f of it.files){st('מוריד את '+f.name+'…');got.push({name:f.name,blob:await dbxLinkFile(url,'/'+f.name)})}handleFiles(got)}catch(err){console.error(err);st('שגיאה: '+linkErr(err).message)}};sheet('fldS',true)}
 const DBXURL=/https?:\/\/(www\.)?dropbox\.com\/\S+/i;
+// "nothing filtered" DWG loading: one setting, shown on the home screen and in the layers panel
+document.querySelectorAll('.dwgFull').forEach(c=>{c.checked=LS.get('dwgFull')==='1';c.addEventListener('change',()=>{LS.set('dwgFull',c.checked?'1':'0');document.querySelectorAll('.dwgFull').forEach(o=>o.checked=c.checked)})});
 $('#newBlank').onclick=()=>{$('#renT').textContent='פרויקט חדש';$('#renIn').value='';sheet('renS',true);setTimeout(()=>$('#renIn').focus(),250);
   $('#renGo').onclick=async()=>{const n=$('#renIn').value.trim();if(!n)return toast('הקלד שם');sheet('renS',false);$('#renT').textContent='שם הפרויקט';
     st('מאתר את המיקום שלך…');let c=null;try{c=await new Promise((res,rej)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>res([p.coords.longitude,p.coords.latitude]),rej,{enableHighAccuracy:true,timeout:15000,maximumAge:60000}):rej())}catch(e){}
@@ -661,7 +684,7 @@ function labels(){if(!map||!P)return;const r=cv.getBoundingClientRect(),dpr=devi
   if(z>=19)for(const rc of recs.values())if(shown(rc)&&typ(rc)==='mh'&&rc.d!=null)put(rc.ll,'עומק '+Number(rc.d).toFixed(2),12,800,colOf(rc),17);
   for(const p of PT){if(p.k==='mh'&&vis.mh&&z>=17){const rc=recByPt.get(p.id);put(p.ll,p.name,z>20?15:13,800,rc&&rc.infra?IC[rc.infra][2]:'#d1261b',-18)}}
   for(const p of PT){if(p.k==='mhtxt'&&vis.mhtxt&&z>=17)put(p.ll,p.name,z>20?14:12,700,'#ec7a00',-17)}
-  if(vis.lbl&&z>=18.5)for(const p of PT){if(p.k==='lbl')put(p.ll,p.name,12,500,'#6b7177',0)}
+  if(vis.lbl&&z>=18.5)for(const p of PT){if(p.k==='lbl'||p.k==='txt')put(p.ll,p.name,12,500,'#6b7177',0)}
   if(vis.h&&z>=20.5)for(const p of PT){if(p.k==='h')put(p.ll,p.h,11,400,'#6b7177',-9)}}
 // crosshair targets depend on the mode
 let cur=null,cand=[],moving=null;   // moving: {r, i (line vertex) or null, ll0, name} while relocating a documented object
