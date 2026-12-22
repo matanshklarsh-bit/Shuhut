@@ -355,10 +355,18 @@ function fixTxt(s){if(!s)return'';
   let r=[...s].reverse().join('');r=r.replace(/[0-9A-Za-z.]*[0-9A-Za-z][0-9A-Za-z.]*/g,m=>/[0-9A-Za-z]/.test(m)&&!/^[.]/.test(m)?[...m].reverse().join(''):m);
   return r.replace(/[()]/g,c=>c=='('?')':'(').trim()}
 function loadScript(src){return new Promise((a,b)=>{const s=document.createElement('script');s.src=src;s.onload=a;s.onerror=()=>b(new Error('טעינה נכשלה'));document.head.appendChild(s)})}
+// AutoCAD colour index -> hex (standard palette); white/black (7) is drawn dark so it shows on a light map
+function aciHex(i){if(!(i>=1&&i<=255))return null;const F={1:'#ff0000',2:'#ffff00',3:'#00ff00',4:'#00ffff',5:'#0000ff',6:'#ff00ff',7:'#2b2f33',8:'#808080',9:'#c0c0c0'};if(F[i])return F[i];
+  if(i>=250){const g=[51,91,132,173,214,255][i-250];return'#'+g.toString(16).padStart(2,'0').repeat(3)}
+  const h=Math.floor((i-10)/10)*15,j=(i-10)%10,v=[1,.8,.6,.5,.3][j>>1],sat=j&1?.5:1;
+  const f=n=>{const k=(n+h/60)%6;return v*(1-sat*Math.max(0,Math.min(k,4-k,1)))};return'#'+[f(5),f(3),f(1)].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('')}
 function convertDb(dbx,fname){
   proj4.defs('EPSG:2039',ITMDEF);
   const tw=(x,y)=>{const r=proj4('EPSG:2039','EPSG:4326',[x,y]);return[+r[0].toFixed(8),+r[1].toFixed(8)]};
   const lines=[],pts=[];let plan='';
+  // layers the surveyor or the user added themselves (not MAPI M#### codes) keep their AutoCAD colour
+  const layCol={};for(const L of dbx.tables?.LAYER?.entries||[])layCol[L.name]=Math.abs(L.colorIndex);
+  const colOf=e=>{if(!e.layer||/^M\d{4}/.test(e.layer)||e.layer==='0')return undefined;return aciHex(e.colorIndex>=1&&e.colorIndex<=255?e.colorIndex:layCol[e.layer])||undefined};
   // Douglas-Peucker: drop points that lie within tol metres of the straight path
   const thin=(c,tol=.03)=>{if(c.length<3)return c;const keep=new Uint8Array(c.length);keep[0]=keep[c.length-1]=1;const st=[[0,c.length-1]];
     while(st.length){const[a,b]=st.pop(),[ax,ay]=c[a],[bx,by]=c[b],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;let m=-1,mi=-1;
@@ -373,13 +381,13 @@ function convertDb(dbx,fname){
         if(a.bulge){const th=4*Math.atan(a.bulge),d=Math.hypot(b.x-a.x,b.y-a.y);if(d<1e-6)continue;const r=d/(2*Math.sin(th/2)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,h=r*Math.cos(th/2),ux=-(b.y-a.y)/d,uy=(b.x-a.x)/d,cx=mx+h*ux,cy=my+h*uy;
           const a0=Math.atan2(a.y-cy,a.x-cx);let da=Math.atan2(b.y-cy,b.x-cx)-a0;if(th>0){while(da<0)da+=2*Math.PI}else{while(da>0)da-=2*Math.PI}
           for(let k=1;k<20;k++){const t=a0+da*k/20;out.push([cx+Math.abs(r)*Math.cos(t),cy+Math.abs(r)*Math.sin(t)])}}}
-      if(closed)out.push(out[0]);lines.push({l:e.layer,c:out})}
+      if(closed)out.push(out[0]);lines.push({l:e.layer,col:colOf(e),c:out})}
     // 2D/3D polylines (surveyors draw curbs, contours and edges with them) and splines, thinned to 3 cm so big maps stay light
-    else if(/^POLYLINE/.test(e.type)&&e.vertices?.length>1){const c=e.vertices.filter(v=>!(v.flag&16)&&Number.isFinite(v.x)&&Number.isFinite(v.y)).map(v=>[v.x,v.y]);if(e.flag&1&&c.length>2)c.push(c[0]);if(c.length>1)lines.push({l:e.layer,c:thin(c)})}
-    else if(e.type==='SPLINE'){const q=(e.fitPoints?.length>1?e.fitPoints:e.controlPoints)||[];if(q.length>1)lines.push({l:e.layer,c:q.map(v=>[v.x,v.y])})}
-    else if(e.type==='LINE'&&e.startPoint)lines.push({l:e.layer,c:[[e.startPoint.x,e.startPoint.y],[e.endPoint.x,e.endPoint.y]]});
-    else if(e.type==='ARC')lines.push({l:e.layer,c:arcP(e.center.x,e.center.y,e.radius,e.startAngle,e.endAngle)});
-    else if(e.type==='CIRCLE')lines.push({l:e.layer,c:arcP(e.center.x,e.center.y,e.radius,0,2*Math.PI)});
+    else if(/^POLYLINE/.test(e.type)&&e.vertices?.length>1){const c=e.vertices.filter(v=>!(v.flag&16)&&Number.isFinite(v.x)&&Number.isFinite(v.y)).map(v=>[v.x,v.y]);if(e.flag&1&&c.length>2)c.push(c[0]);if(c.length>1)lines.push({l:e.layer,col:colOf(e),c:thin(c)})}
+    else if(e.type==='SPLINE'){const q=(e.fitPoints?.length>1?e.fitPoints:e.controlPoints)||[];if(q.length>1)lines.push({l:e.layer,col:colOf(e),c:q.map(v=>[v.x,v.y])})}
+    else if(e.type==='LINE'&&e.startPoint)lines.push({l:e.layer,col:colOf(e),c:[[e.startPoint.x,e.startPoint.y],[e.endPoint.x,e.endPoint.y]]});
+    else if(e.type==='ARC')lines.push({l:e.layer,col:colOf(e),c:arcP(e.center.x,e.center.y,e.radius,e.startAngle,e.endAngle)});
+    else if(e.type==='CIRCLE')lines.push({l:e.layer,col:colOf(e),c:arcP(e.center.x,e.center.y,e.radius,0,2*Math.PI)});
     else if(e.type==='INSERT'){const a={};for(const t of e.attribs||[])a[t.tag]=fixTxt(t.text?.text);
       if(a.PLAN_NUM)plan=a.PLAN_NUM;if(e.name==='HEB_SURVEY'||e.name==='VER'||/1210$/.test(e.name))continue;
       const p=e.insertionPoint;if(!p)continue;let k='lbl';const name=a.NAME||a.MARK||'',h=a.HEIGHT||'',code=e.name.replace(/_[A-Z]$/,'');   // some surveyors add _E/_P/_S/_A to the MAPI code
@@ -398,7 +406,7 @@ function convertDb(dbx,fname){
   let mnx=Infinity,mxx=-Infinity,mny=Infinity,mxy=-Infinity;for(const v of xs){if(v<mnx)mnx=v;if(v>mxx)mxx=v}for(const v of ys){if(v<mny)mny=v;if(v>mxy)mxy=v}
   if(mnx<100000||mxx>300000||mny<350000||mxy>800000)throw new Error('הקואורדינטות לא בנ״צ ישראל (ITM)');
   const ref=[[mnx,mny],[mxx,mny],[mnx,mxy]].map(([x,y])=>({x,y,ll:tw(x,y)}));
-  return{id:uid(),name:plan?'תוכנית '+plan:fname.replace(/\.dwg$/i,''),plan,file:fname,created:Date.now(),lines:lines.map(o=>({l:o.l,c:o.c.map(([x,y])=>tw(x,y))})),pts,ref}}
+  return{id:uid(),name:plan?'תוכנית '+plan:fname.replace(/\.dwg$/i,''),plan,file:fname,created:Date.now(),lines:lines.map(o=>({l:o.l,...(o.col?{col:o.col}:{}),c:o.c.map(([x,y])=>tw(x,y))})),pts,ref}}
 /* ---------- files: DWG and geo-referenced images (picker or Dropbox link) ---------- */
 const GEOTIFF='https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js';
 const WORLD=/\.(pgw|jgw|tfw|wld|j2w|gfw|bpw)$/i,IMG=/\.(png|jpe?g|tiff?|webp|gif|bmp)$/i,TIF=/\.tiff?$/i;
@@ -538,7 +546,7 @@ function applyBgVis(){if(!map)return;for(const id of bgIds){const bid=id.split('
   if(map.getLayer('ln')){const f=dwgOff.length?['!',['in',['coalesce',['get','s'],0],['literal',dwgOff]]]:null,anyBg=curBgs.some(bgOn);
     map.setLayoutProperty('ln','visibility',vis.dwg?'visible':'none');map.setFilter('ln',f);
     map.setLayoutProperty('lnHalo','visibility',vis.dwg&&anyBg?'visible':'none');map.setFilter('lnHalo',f);
-    map.setPaintProperty('ln','line-color',anyBg?['match',['slice',['get','l'],0,3],'M24','#111','M22','#111','#2b2f33']:['match',['slice',['get','l'],0,3],'M24','#33383d','M22','#33383d','#8c9197'])}}
+    map.setPaintProperty('ln','line-color',['coalesce',['get','col'],anyBg?['match',['slice',['get','l'],0,3],'M24','#111','M22','#111','#2b2f33']:['match',['slice',['get','l'],0,3],'M24','#33383d','M22','#33383d','#8c9197']])}}
 function hiddenSummary(){const out=[];
   for(const b of curBgs)if(!bgOn(b))out.push('תצ״א: '+b.name);if(P)dwgs(P).forEach((d,i)=>{if(!dwgOn(i))out.push('מפת DWG: '+d.name)});for(const g of['pts','lns','flw']){const R=[...recs.values()].filter(r=>GRP[typ(r)]===g);if(!R.length)continue;if(!vis[g]){out.push(GNAME[g]+': כל השכבה');continue}
   const ks=[...new Set(R.map(r=>r.infra||'none'))].filter(k=>hid[g].includes(k));if(ks.length)out.push(GNAME[g]+': '+ks.map(k=>k==='none'?'ללא תשתית':IC[k][1]).join(', '))}return out}
@@ -559,7 +567,7 @@ function initMap(){map=new maplibregl.Map({container:'map',style:{version:8,sour
     map.on('styleimagemissing',e=>{if(!map.hasImage(e.id))map.addImage(e.id,makeIcon(e.id),{pixelRatio:2})});
     const R=(a,b)=>['interpolate',['linear'],['zoom'],16,a,22,b];
     map.addLayer({id:'lnHalo',type:'line',source:'ln',layout:{visibility:'none','line-join':'round'},paint:{'line-color':'#fff','line-opacity':.75,'line-width':['interpolate',['linear'],['zoom'],16,2,20,3.4,23,5]}});
-    map.addLayer({id:'ln',type:'line',source:'ln',paint:{'line-color':['match',['slice',['get','l'],0,3],'M24','#33383d','M22','#33383d','#8c9197'],'line-width':['interpolate',['linear'],['zoom'],16,.6,20,1.4,23,2.6]}});
+    map.addLayer({id:'ln',type:'line',source:'ln',paint:{'line-color':['coalesce',['get','col'],['match',['slice',['get','l'],0,3],'M24','#33383d','M22','#33383d','#8c9197']],'line-width':['interpolate',['linear'],['zoom'],16,['case',['has','col'],1.2,.6],20,['case',['has','col'],2.4,1.4],23,['case',['has','col'],3.6,2.6]]}});
     map.addLayer({id:'h',type:'circle',source:'pt',filter:['==','k','h'],layout:{visibility:'none'},paint:{'circle-radius':R(1,2.5),'circle-color':'#b4b0a6'}});
     map.addLayer({id:'sp',type:'circle',source:'pt',filter:['in','k','sign','pole'],paint:{'circle-radius':R(1.5,4),'circle-color':'#7c8a99'}});
     map.addLayer({id:'mhtxt',type:'circle',source:'pt',filter:['==','k','mhtxt'],paint:{'circle-radius':R(3,8),'circle-color':'#fff','circle-stroke-color':'#ec7a00','circle-stroke-width':R(2,3.5)}});
@@ -584,7 +592,7 @@ function initMap(){map=new maplibregl.Map({container:'map',style:{version:8,sour
 async function openProject(id){activeLine=null;flowFrom=null;moving=null;const p=await get('projects',id);if(!p)return home();P=p;LS.set('last',p.id);
   PT=p.pts.map((x,i)=>({...x,id:i}));A=affine(p.ref);$('#pname').firstChild.textContent=p.name;screen('mapv');
   if(!map)initMap();map.resize();await mapReady;
-  map.getSource('ln').setData(fc(p.lines.map(l=>({type:'Feature',properties:{l:l.l,s:l.s||0},geometry:{type:'LineString',coordinates:l.c}}))));
+  map.getSource('ln').setData(fc(p.lines.map(l=>({type:'Feature',properties:{l:l.l,s:l.s||0,...(l.col?{col:l.col}:{})},geometry:{type:'LineString',coordinates:l.c}}))));
   map.getSource('pt').setData(fc(PT.map(x=>({type:'Feature',properties:{k:x.k},geometry:{type:'Point',coordinates:x.ll}}))));
   loadVis();const bgs=await byIdx('bgs','pid',p.id);await drawBgs(bgs);
   const street=!bgs.length&&!p.lines.length&&!p.pts.length;   // no survey and no aerial: show a street map so the field work has a reference
@@ -1042,7 +1050,7 @@ async function sketchCanvas(o){const page=o.size==='A3'?[420,297]:[297,210],k=(o
     g.save();g.globalAlpha=P.lines.length?.55:.9;g.setTransform((tr[0]-tl[0])/im.width,(tr[1]-tl[1])/im.width,(bl[0]-tl[0])/im.height,(bl[1]-tl[1])/im.height,tl[0],tl[1]);g.drawImage(im,0,0);g.restore()}
   // survey drawing
   g.lineCap='round';g.lineJoin='round';
-  for(const l of P.lines){if(!dwgOn(l.s))continue;const c=l.c.map(itmLL).map(XY);g.beginPath();c.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));const strong=/^M2[24]/.test(l.l||'');g.strokeStyle=strong?'#55595e':'#a9adb2';g.lineWidth=mm(strong?.3:.18);g.stroke()}
+  for(const l of P.lines){if(!dwgOn(l.s))continue;const c=l.c.map(itmLL).map(XY);g.beginPath();c.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));const strong=/^M2[24]/.test(l.l||'');g.strokeStyle=l.col||(strong?'#55595e':'#a9adb2');g.lineWidth=mm(l.col?.4:strong?.3:.18);g.stroke()}
   for(const p of PT){const[u,v]=XY([p.x,p.y]);if(p.k==='sign'||p.k==='pole'){g.fillStyle='#8a96a3';g.beginPath();g.arc(u,v,mm(.45),0,7);g.fill()}
     if((p.k==='mh'||p.k==='mhtxt')&&!recByPt.has(p.id)){g.strokeStyle=p.k==='mh'?'#d1261b':'#ec7a00';g.fillStyle='#fff';g.lineWidth=mm(.3);g.beginPath();g.arc(u,v,mm(.9),0,7);g.fill();g.stroke()}}
   // documented items
