@@ -359,6 +359,12 @@ function convertDb(dbx,fname){
   proj4.defs('EPSG:2039',ITMDEF);
   const tw=(x,y)=>{const r=proj4('EPSG:2039','EPSG:4326',[x,y]);return[+r[0].toFixed(8),+r[1].toFixed(8)]};
   const lines=[],pts=[];let plan='';
+  // Douglas-Peucker: drop points that lie within tol metres of the straight path
+  const thin=(c,tol=.03)=>{if(c.length<3)return c;const keep=new Uint8Array(c.length);keep[0]=keep[c.length-1]=1;const st=[[0,c.length-1]];
+    while(st.length){const[a,b]=st.pop(),[ax,ay]=c[a],[bx,by]=c[b],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;let m=-1,mi=-1;
+      for(let i=a+1;i<b;i++){const d=Math.abs((c[i][0]-ax)*dy-(c[i][1]-ay)*dx)/L;if(d>m){m=d;mi=i}}
+      if(m>tol){keep[mi]=1;st.push([a,mi],[mi,b])}}
+    return c.filter((_,i)=>keep[i])};
   // garbage values from a damaged file are skipped
   const arcP=(cx,cy,r,a0,a1)=>{if(![cx,cy,r,a0,a1].every(Number.isFinite)||Math.abs(a1-a0)>20)return [];if(a1<a0)a1+=2*Math.PI;const n=Math.min(200,Math.max(4,Math.ceil((a1-a0)/0.12)));return Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]})};
   for(const e of dbx.entities||[]){
@@ -368,6 +374,9 @@ function convertDb(dbx,fname){
           const a0=Math.atan2(a.y-cy,a.x-cx);let da=Math.atan2(b.y-cy,b.x-cx)-a0;if(th>0){while(da<0)da+=2*Math.PI}else{while(da>0)da-=2*Math.PI}
           for(let k=1;k<20;k++){const t=a0+da*k/20;out.push([cx+Math.abs(r)*Math.cos(t),cy+Math.abs(r)*Math.sin(t)])}}}
       if(closed)out.push(out[0]);lines.push({l:e.layer,c:out})}
+    // 2D/3D polylines (surveyors draw curbs, contours and edges with them) and splines, thinned to 3 cm so big maps stay light
+    else if(/^POLYLINE/.test(e.type)&&e.vertices?.length>1){const c=e.vertices.filter(v=>!(v.flag&16)&&Number.isFinite(v.x)&&Number.isFinite(v.y)).map(v=>[v.x,v.y]);if(e.flag&1&&c.length>2)c.push(c[0]);if(c.length>1)lines.push({l:e.layer,c:thin(c)})}
+    else if(e.type==='SPLINE'){const q=(e.fitPoints?.length>1?e.fitPoints:e.controlPoints)||[];if(q.length>1)lines.push({l:e.layer,c:q.map(v=>[v.x,v.y])})}
     else if(e.type==='LINE'&&e.startPoint)lines.push({l:e.layer,c:[[e.startPoint.x,e.startPoint.y],[e.endPoint.x,e.endPoint.y]]});
     else if(e.type==='ARC')lines.push({l:e.layer,c:arcP(e.center.x,e.center.y,e.radius,e.startAngle,e.endAngle)});
     else if(e.type==='CIRCLE')lines.push({l:e.layer,c:arcP(e.center.x,e.center.y,e.radius,0,2*Math.PI)});
@@ -385,7 +394,8 @@ function convertDb(dbx,fname){
   if((pts.length+lines.length)<n0*.2)throw new Error('רוב השרטוט לא בנ״צ ישראל (ITM) – כנראה הוא בקואורדינטות מקומיות');
   const skipped=n0-pts.length-lines.length;if(skipped)console.warn('DWG: skipped',skipped,'objects outside ITM');
   const xs=[],ys=[];pts.forEach(p=>{xs.push(p.x);ys.push(p.y)});lines.forEach(l=>l.c.forEach(c=>{xs.push(c[0]);ys.push(c[1])}));
-  const mnx=Math.min(...xs),mxx=Math.max(...xs),mny=Math.min(...ys),mxy=Math.max(...ys);
+  // a loop, not Math.min(...xs): big maps have hundreds of thousands of points
+  let mnx=Infinity,mxx=-Infinity,mny=Infinity,mxy=-Infinity;for(const v of xs){if(v<mnx)mnx=v;if(v>mxx)mxx=v}for(const v of ys){if(v<mny)mny=v;if(v>mxy)mxy=v}
   if(mnx<100000||mxx>300000||mny<350000||mxy>800000)throw new Error('הקואורדינטות לא בנ״צ ישראל (ITM)');
   const ref=[[mnx,mny],[mxx,mny],[mnx,mxy]].map(([x,y])=>({x,y,ll:tw(x,y)}));
   return{id:uid(),name:plan?'תוכנית '+plan:fname.replace(/\.dwg$/i,''),plan,file:fname,created:Date.now(),lines:lines.map(o=>({l:o.l,c:o.c.map(([x,y])=>tw(x,y))})),pts,ref}}
@@ -1019,7 +1029,7 @@ function exportBox(scope){let xs=[],ys=[];const add=([x,y])=>{xs.push(x);ys.push
   if(scope==='view'){const b=map.getBounds();[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]].map(itmLL).forEach(add)}
   else{for(const r of recs.values()){if(!shown(r))continue;const t=typ(r);if(t==='line')r.pts.forEach(p=>add(p.xy));else if(t==='flow'){add(r.a.xy);add(r.b.xy)}else add(r.xy)}
     if(!xs.length)PT.forEach(p=>add([p.x,p.y]));if(!xs.length)P.ref.forEach(r=>add([r.x,r.y]))}
-  const m=scope==='view'?0:12;let x0=Math.min(...xs)-m,x1=Math.max(...xs)+m,y0=Math.min(...ys)-m,y1=Math.max(...ys)+m;
+  const m=scope==='view'?0:12;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const v of xs){if(v<x0)x0=v;if(v>x1)x1=v}for(const v of ys){if(v<y0)y0=v;if(v>y1)y1=v}x0-=m;x1+=m;y0-=m;y1+=m;
   if(x1-x0<40){const c=(x0+x1)/2;x0=c-20;x1=c+20}if(y1-y0<40){const c=(y0+y1)/2;y0=c-20;y1=c+20}return{x0,x1,y0,y1}}
 async function sketchCanvas(o){const page=o.size==='A3'?[420,297]:[297,210],k=(o.size==='A3'?170:200)/25.4,W=Math.round(page[0]*k),H=Math.round(page[1]*k),mm=v=>v*k;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
