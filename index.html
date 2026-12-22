@@ -370,10 +370,10 @@ function convertDb(dbx,fname,opt={}){
   // layers the surveyor or the user added themselves (not MAPI M#### codes) keep their AutoCAD colour
   const layCol={};for(const L of dbx.tables?.LAYER?.entries||[])layCol[L.name]=Math.abs(L.colorIndex);
   const colOf=e=>{if(!e.layer||/^M\d{4}/.test(e.layer)||e.layer==='0')return undefined;return aciHex(e.colorIndex>=1&&e.colorIndex<=255?e.colorIndex:layCol[e.layer])||undefined};
-  // Douglas-Peucker: drop points that lie within tol metres of the straight path
+  // Douglas-Peucker: drop points that lie within tol metres of the straight path (a closed ring, whose ends coincide, splits at its farthest point)
   const thin=(c,tol=.03)=>{if(c.length<3)return c;const keep=new Uint8Array(c.length);keep[0]=keep[c.length-1]=1;const st=[[0,c.length-1]];
-    while(st.length){const[a,b]=st.pop(),[ax,ay]=c[a],[bx,by]=c[b],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;let m=-1,mi=-1;
-      for(let i=a+1;i<b;i++){const d=Math.abs((c[i][0]-ax)*dy-(c[i][1]-ay)*dx)/L;if(d>m){m=d;mi=i}}
+    while(st.length){const[a,b]=st.pop(),[ax,ay]=c[a],[bx,by]=c[b],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy);let m=-1,mi=-1;
+      for(let i=a+1;i<b;i++){const d=L>1e-6?Math.abs((c[i][0]-ax)*dy-(c[i][1]-ay)*dx)/L:Math.hypot(c[i][0]-ax,c[i][1]-ay);if(d>m){m=d;mi=i}}
       if(m>tol){keep[mi]=1;st.push([a,mi],[mi,b])}}
     return c.filter((_,i)=>keep[i])};
   // garbage values from a damaged file are skipped; arcs are split for a 2 cm chord error, so small symbols need few points
