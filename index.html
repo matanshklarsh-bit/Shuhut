@@ -660,7 +660,7 @@ function makeIcon(id){const[s,c]=id.split('|'),S=40,cv=document.createElement('c
   else{g.beginPath();g.arc(20,20,11,0,7);solid()}
   return g.getImageData(0,0,S,S)}
 async function loadRecs(){recs=new Map((await byIdx('records','pid',P.id)).map(r=>[r.id,r]));
-  let s=Math.max(0,...[...recs.values()].map(r=>r.seq||0));for(const r of [...recs.values()].sort((a,b)=>a.created-b.created)){let ch=false;if(/^ת\.ב\.\s*$/.test(r.name)){r.name='ת.ב. ללא מספר';ch=true}if(!r.seq){r.seq=++s;ch=true}if(ch)await put('records',r)}const a=recs.get(LS.get('activeLine'));const ol=openLines();setActive(a&&a.open?a:ol[ol.length-1]);drawRecs()}
+  let s=Math.max(0,...[...recs.values()].map(r=>r.seq||0));for(const r of [...recs.values()].sort((a,b)=>a.created-b.created)){let ch=false;if(/^ת\.ב\.\s*$/.test(r.name)){r.name='ת.ב. ללא מספר';ch=true}if(!r.seq){r.seq=++s;ch=true}if(r.infra&&autoName(r)){ch=true;markDirty(r.pid)}if(ch)await put('records',r)}const a=recs.get(LS.get('activeLine'));const ol=openLines();setActive(a&&a.open?a:ol[ol.length-1]);drawRecs()}
 function drawRecs(){recByPt=new Map();for(const r of recs.values())if(r.pt!=null&&(typ(r)==='mh'||typ(r)==='el'))recByPt.set(r.pt,r);
   layerChips();
   if(map&&map.getSource('rec')){const R=[...recs.values()].filter(shown),F=(g,p)=>({type:'Feature',properties:p,geometry:g});
@@ -884,7 +884,7 @@ async function openCam(r,vi){camRec=r;camV=vi!=null?vidOf(r,vi):null;screen('cam
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}}});const v=$('#video');v.srcObject=stream;await v.play()}
   catch(e){$('#camErrT').textContent='אין גישה למצלמה בתוך האפליקציה';$('#camErr').classList.add('on')}}
 function closeCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#video').srcObject=null}
-$('#camInf').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;camRec.infra=camRec.infra===b.dataset.k?null:b.dataset.k;if(camRec.infra)LS.set('lastInf',camRec.infra);const sl=$('#camInf').scrollLeft;$('#camInf').innerHTML=infBtns(camRec.infra,camFirst);$('#camInf').scrollLeft=sl;if(recs.has(camRec.id))await saveRec(camRec)});
+$('#camInf').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;camRec.infra=camRec.infra===b.dataset.k?null:b.dataset.k;if(camRec.infra)LS.set('lastInf',camRec.infra);if(autoName(camRec))$('#camName').textContent=camRec.name;const sl=$('#camInf').scrollLeft;$('#camInf').innerHTML=infBtns(camRec.infra,camFirst);$('#camInf').scrollLeft=sl;if(recs.has(camRec.id))await saveRec(camRec)});
 async function encode(src,w,h){const s=Math.min(1,1280/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.6));const t=document.createElement('canvas'),ts=240/Math.max(c.width,c.height);t.width=Math.round(c.width*ts);t.height=Math.round(c.height*ts);t.getContext('2d').drawImage(c,0,0,t.width,t.height);
   return{blob,thumb:await new Promise(r=>t.toBlob(r,'image/jpeg',.7))}}
@@ -933,7 +933,7 @@ $('#rExtra').addEventListener('click',async e=>{if(e.target.closest('[data-mdep]
   if(x){if(openR.pts.length<=2)return toast('בקו חייבות להיות 2 נקודות – אפשר למחוק את כל הקו');const xi=+x.dataset.x;await shiftRefs(openR.id,xi+1,-1,xi);openR.pts.splice(xi,1);openR.xy=openR.pts[0].xy;openR.ll=openR.pts[0].ll;await saveRec(openR);openRec(openR)}});
 $('#rCont').onclick=async()=>{const r=openR;sheet('recS',false);if(mode!=='line')await setMode('line');dropEmpty();r.open=true;await saveRec(r);setActive(r);map.flyTo({center:r.pts[r.pts.length-1].ll,zoom:Math.max(map.getZoom(),20)});update();toast('המשך את הקו מהנקודה האחרונה')};
 $('#rRev').onclick=async()=>{const r=openR;[r.a,r.b]=[r.b,r.a];r.xy=r.a.xy;r.ll=r.a.ll;r.name=`זרימת ${IC[r.infra][1]}: ${r.a.name} אל ${r.b.name}`;await saveRec(r);openRec(r)};
-$('#rInf').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;openR.infra=openR.infra===b.dataset.k?null:b.dataset.k;if(openR.infra)LS.set('lastInf',openR.infra);$('#rInf').innerHTML=infBtns(openR.infra);await saveRec(openR)});
+$('#rInf').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;openR.infra=openR.infra===b.dataset.k?null:b.dataset.k;if(openR.infra)LS.set('lastInf',openR.infra);if(autoName(openR))$('#rName').textContent=openR.name;$('#rInf').innerHTML=infBtns(openR.infra);await saveRec(openR)});
 $('#rMore').onclick=()=>{requestCompass();sheet('recS',false);openCam(openR)};
 $('#rDel').onclick=()=>arm($('#rDel'),'לחץ שוב למחיקה',async()=>{for(const p of await byIdx('photos','rid',openR.id)){dbxDel(p.path);await del('queue',p.id);await del('photos',p.id)}await del('records',openR.id);markDirty(openR.pid);recs.delete(openR.id);if(activeLine===openR){const ol=openLines();setActive(ol[ol.length-1])}sheet('recS',false);drawRecs();cur=null;update();toast('נמחק')});
 let vPh=null,vUrl;
@@ -999,6 +999,10 @@ async function writeJson(pid){const p=await get('projects',pid);if(!p)return;con
 const photoPath=(folder,r,ph)=>{let nm=r.name;if(ph.vid&&r.pts){const i=r.pts.findIndex(q=>q.vid===ph.vid);nm+=i<0?' נקודה שנמחקה':` נק׳ ${i+1}`}
   return`${folder}/תמונות/${String(r.seq||0).padStart(3,'0')} ${safe(nm)}_${ph.no||1}.jpg`};
 // one-time: give photos uploaded before numbering a unique name (only a rename, the file itself is untouched)
+// a manhole placed with no surveyed manhole under it is named by what it is once its infrastructure is chosen ("שוחה ביוב 3")
+function autoName(r){if(typ(r)!=='mh'||r.pt!=null||!(r.auto||/^נקודה חופשית \d+$/.test(r.name)))return false;
+  const was=r.name;if(!r.infra)r.name='נקודה חופשית '+(r.seq||'');else{const base=`שוחה ${IC[r.infra][1]} `;let n=1;const used=new Set([...recs.values()].filter(o=>o!==r&&typeof o.name==='string'&&o.name.startsWith(base)).map(o=>o.name));while(used.has(base+n))n++;r.name=base+n}
+  r.auto=true;if(r.name!==was){LS.set('renamed1','');return true}return false}
 async function renameOld(){const ps=await all('photos');let skip=false;for(const ph of ps){if(!ph.up||!ph.path)continue;const r=await get('records',ph.rid);if(!r)continue;if(!r.seq){skip=true;continue}const p=await get('projects',r.pid);if(!p)continue;
     const to=photoPath(await projFolder(p),r,ph);if(ph.path.split('/').pop()===to.split('/').pop())continue;
     try{const j=await dbxRpc('files/move_v2',{from_path:ph.path,to_path:to,autorename:true});ph.path=j.metadata.path_display;await put('photos',ph);dirty.add(p.id)}catch(e){if(e.status!==409)throw e}}
