@@ -419,6 +419,10 @@ function convertDb(dbx,fname,opt={}){
   const inIL=([x,y])=>x>=100000&&x<=300000&&y>=350000&&y<=800000,n0=pts.length+lines.length;
   for(let i=pts.length-1;i>=0;i--)if(!inIL([pts[i].x,pts[i].y]))pts.splice(i,1);
   for(let i=lines.length-1;i>=0;i--)if(lines[i].c.length<2||!lines[i].c.every(inIL))lines.splice(i,1);
+  // a stray object far from the site (a block dropped kilometres away) would zoom the map out to nothing: keep what lies within 15 km of the site's middle
+  {const X=[],Y=[];for(const p of pts){X.push(p.x);Y.push(p.y)}for(const l of lines){X.push(l.c[0][0]);Y.push(l.c[0][1])}
+    if(X.length){X.sort((a,b)=>a-b);Y.sort((a,b)=>a-b);const mx=X[X.length>>1],my=Y[Y.length>>1],near=([x,y])=>Math.abs(x-mx)<15000&&Math.abs(y-my)<15000;
+      for(let i=pts.length-1;i>=0;i--)if(!near([pts[i].x,pts[i].y]))pts.splice(i,1);for(let i=lines.length-1;i>=0;i--)if(!lines[i].c.every(near))lines.splice(i,1)}}
   if((pts.length+lines.length)<n0*.2)throw new Error('רוב השרטוט לא בנ״צ ישראל (ITM) – כנראה הוא בקואורדינטות מקומיות');
   const skipped=n0-pts.length-lines.length;if(skipped)console.warn('DWG: skipped',skipped,'objects outside ITM');
   const xs=[],ys=[];pts.forEach(p=>{xs.push(p.x);ys.push(p.y)});lines.forEach(l=>l.c.forEach(c=>{xs.push(c[0]);ys.push(c[1])}));
